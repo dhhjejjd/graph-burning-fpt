@@ -21,7 +21,7 @@ def visit(name):
             for dep in line[7:].split():
                 visit(dep)
     print(name)
-for root in ('FastMatrixRound43', 'FastMatrixCli'):
+for root in ('FastMatrixRound44', 'FastMatrixCli'):
     visit(root)
 PY
 cd "$1"
@@ -33,9 +33,9 @@ while read -r mod; do
 done < "$dst/build_order.txt"
 if [ "${KERNEL_REPLAY:-1}" = 1 ]; then
   while read -r mod; do
-    if [[ "$mod" == FastMatrix* ]]; then lake env leanchecker "$mod"; fi
+    if [[ "$mod" == FastMatrix* || "$mod" == Fourier* || "$mod" == EqualitySplit || "$mod" == Integer* ]]; then lake env leanchecker "$mod"; fi
   done < "$dst/build_order.txt"
 fi
 if [ "${VERIFY_RUNTIME:-1}" = 1 ]; then
-  lake env python3 "$here/check_fast43.py" "$dst/FastMatrixCli.lean"
+  lake env python3 "$here/check_fast44.py" "$dst/FastMatrixCli.lean"
 fi

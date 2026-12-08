@@ -1,5 +1,5 @@
 import FastMatrixRefute
-import RefuteBranchComplete
+import FourierWitness
 set_option maxHeartbeats 1200000
 
 namespace BurningVerified.Symbolic.FastMatrix
@@ -7,11 +7,11 @@ open Refute
 variable {h c : ℕ} {G : Corridors (Fin h) (Fin c)}
 
 def caseAnswer (m : ℕ) (s : System G) : Answer :=
-  solveBoxBranch (matrix s) (fun _ => RawBox G m)
+  Fourier.solveWithFourier 192 (matrix s) (fun _ => RawBox G m)
 
 theorem caseAnswer_valid (m : ℕ) (s : System G) :
     (caseAnswer m s).valid (boxMatrix m s).width (boxMatrix m s).rows :=
-  solveBoxBranch_valid _ _ (fun _ R _ T => column_valid _ R T)
+  Fourier.solveWithFourier_valid _ _ _ (fun _ R _ T => column_valid _ R T)
 
 def buildProofs (m : ℕ) : List (System G) → Option (List Proof)
   | [] => some []

@@ -1,12 +1,9 @@
-import FastMatrixProject
+import FastMatrixSeeds
 set_option maxHeartbeats 1500000
 
 namespace BurningVerified.Symbolic.FastMatrix
 open HistoryIO FastRecovery
 variable {h c : ℕ} {G : Corridors (Fin h) (Fin c)}
-
-abbrev Decided (G : Corridors (Fin h) (Fin c)) :=
-  (Tagged G × List ℤ) ⊕ List Refute.Proof
 
 def solveTagged (m : ℕ) : List (Tagged G) → Decided G
   | [] => .inr []
@@ -17,6 +14,20 @@ def solveTagged (m : ℕ) : List (Tagged G) → Decided G
       match solveTagged m cs with
       | .inl V => .inl V
       | .inr ps => .inr (p::ps)
+
+theorem traverse_visit_exact (m : ℕ) (cs : List (Tagged G)) :
+    traverse (visitTagged m) cs=solveTagged m cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    rw [traverse,ih,solveTagged]
+    cases E : caseAnswer m (c.forget G) with
+    | model xs => simp [visitTagged,chain,E]
+    | refutation ps => cases solveTagged m cs <;> simp [visitTagged,chain,E]
+
+theorem solveStream_list (P : GraphInput) :
+    solveStream P.net P.m=solveTagged P.m (tagged P.net P.m) :=
+  (solveStream_exact P.net P.m).trans (traverse_visit_exact _ _)
 
 def Solved (m : ℕ) (cs : List (Tagged G)) : Decided G → Prop
   | .inl (C,xs) => C∈cs ∧ check (boxMatrix m (C.forget G)) xs=true
@@ -51,21 +62,22 @@ theorem solveTagged_valid (m : ℕ) (cs : List (Tagged G)) :
         simp [solveTagged,E,S,Solved,Refute.scan,Ck,show
           Refute.scan (boxMatrix m) (cs.map (Tagged.forget G)) ps=true from ih]
 
-def solveProjected (P : GraphInput) : Except String (RunModelPlan P ⊕ List Refute.Proof) :=
-  match solveTagged P.m (tagged P.net P.m) with
+def solveProjectedMatrix (P : GraphInput) : Except String (RunModelPlan P ⊕ List Refute.Proof) :=
+  match solveStream P.net P.m with
   | .inr ps => .ok (.inr ps)
   | .inl (C,xs) => do
     let ss ← ReplayJson.fromOpt "invalid coordinates in branch model" (projectModel P.net C xs)
     let W ← prepareFast P ss
     pure (.inl W)
 
-theorem solveProjected_total (P : GraphInput) :
-    ∃ ans,solveProjected P=.ok ans ∧
+theorem solveProjectedMatrix_total (P : GraphInput) :
+    ∃ ans,solveProjectedMatrix P=.ok ans ∧
       match ans with
       | .inl W => ∃ ss, prepareFast P ss=.ok W
       | .inr ps => refute P.net P.m ps=true := by
   have V := solveTagged_valid P.m (tagged P.net P.m)
-  unfold solveProjected
+  unfold solveProjectedMatrix
+  rw [solveStream_list]
   split
   · rename_i ps E
     rw [E] at V
@@ -77,6 +89,22 @@ theorem solveProjected_total (P : GraphInput) :
     obtain ⟨ss,W,M,K⟩ := model_plan P C xs V.1 V.2
     exact ⟨.inl W,by simp [M,K,ReplayJson.fromOpt,Bind.bind,Except.bind,Pure.pure,Except.pure],
       ss,K⟩
+
+def solveProjected (P : GraphInput) : Except String (RunModelPlan P ⊕ List Refute.Proof) :=
+  match trySeed P with
+  | some (_,W) => .ok (.inl W)
+  | none => solveProjectedMatrix P
+
+theorem solveProjected_total (P : GraphInput) :
+    ∃ ans,solveProjected P=.ok ans ∧
+      match ans with
+      | .inl W => ∃ ss,prepareFast P ss=.ok W
+      | .inr ps => refute P.net P.m ps=true := by
+  cases E : trySeed P with
+  | none => simpa only [solveProjected,E] using solveProjectedMatrix_total P
+  | some V =>
+    obtain ⟨ss,W⟩ := V
+    exact ⟨.inl W,by simp [solveProjected,E],ss,trySeed_ok P ss W E⟩
 
 #print axioms solveProjected_total
 end BurningVerified.Symbolic.FastMatrix

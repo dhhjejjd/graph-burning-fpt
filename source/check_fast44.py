@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diagnostics only; the general implication is in FastMatrixOptimize.lean."""
+"""Diagnostics only; the general implication is in FastMatrixOptimize.lean and FourierSmoke.lean."""
 from __future__ import annotations
 import copy
 import json
