@@ -5,9 +5,11 @@ import ctypes as C
 from ctypes.util import find_library
 from functools import cache
 from itertools import combinations
+from heapq import heapify, heappush, heappop
+from math import isqrt
 import re
 from check_geometry import corridors, distances, graph, subdivided
-from odd_reservoir import cutoff, partition, weight
+from odd_reservoir import cutoff, threshold, partition, weight
 
 
 def op(f, *xs):
@@ -39,6 +41,11 @@ class Formula:
         self.names.append(name)
         self.lines.append('(declare-const '+name+' Int)')
         self.require(op('<=',lo,name,hi))
+        return name
+
+    def named_var(self,expr,lo,hi):
+        name = self.var(lo,hi)
+        self.require(op('=',name,expr))
         return name
 
     def term(self,expr):
@@ -129,12 +136,14 @@ def geometry(f,adj,m,q,markers,paths):
     for v in markers:
         f.require(op('or',*reaches[v]) if reaches[v] else 'false')
     f.distinct([r for r,h,x in balls])
-    d=[f.term(extremum(0,op('-',len(p)-2,a,b),'>='))
+    d=[f.named_var(extremum(0,op('-',len(p)-2,a,b),'>='),0,len(p)-2)
        for p,a,b in zip(paths,left,right)]
     return homes,balls,d
 
 
 def explicit_bins(f,m,used,demands):
+    if not demands:
+        return lambda sol,ds: []
     # Called only when m is itself bounded by a parameter-only cutoff.
     owners=[f.var(0,len(demands)) for _ in range(m)]
     for r in used:
@@ -146,9 +155,18 @@ def explicit_bins(f,m,used,demands):
                            for i in range(len(ds))]
 
 
-def recursive_bins(f,m,used,demands,t):
+def recursive_bins(f,m,used,demands,t,upper=None):
     # t small bins; Q is a deterministic upper bound on the current hole count.
     p=len(demands)
+    if p < 1 or not 0 <= t <= p or (upper is not None and
+       (len(upper) != p or min(upper) < 0)):
+        raise ValueError("invalid mixed branch parameters")
+    if upper is not None:
+        for d,u in zip(demands,upper):
+            f.require(op('<=',d,u))
+    for d in demands:
+        f.require(op('>=',d,0))
+    sorted_upper = sorted(upper) if upper is not None else None
     order=[f.var(0,p-1) for _ in range(p)]
     f.distinct(order)
     ds=[f.term(select(i,demands)) for i in order]
@@ -159,11 +177,15 @@ def recursive_bins(f,m,used,demands,t):
     occupied=list(used)
     all_weights=[op('+',1,op('*',2,r)) for r in used]
     for i in range(t):
-        threshold=4*cutoff(p,Q)**2
-        f.require(op('<',ds[i],threshold))
+        T=threshold(p-i,Q)
+        f.require(op('<',ds[i],T))
         group=[]
         local_weights=[]
-        for _ in range(min(m,threshold-1)):
+        U = max(0,T-1)
+        if sorted_upper is not None:
+            U = min(U,sorted_upper[i])
+        c = min(m,isqrt(U))
+        for _ in range(c):
             r=f.var(-1,m-1)
             occupied.append(f.term(op('ite',op('=',r,-1),-len(occupied)-1,r)))
             local_weights.append(f.term(op('ite',op('=',r,-1),0,op('+',1,op('*',2,r)))))
@@ -171,52 +193,109 @@ def recursive_bins(f,m,used,demands,t):
         f.require(op('>=',total(local_weights),ds[i]))
         slots.append(group)
         all_weights.extend(local_weights)
-        Q+=threshold
+        Q+=c
     f.distinct(occupied)
     if t<p:
-        threshold=4*cutoff(p,Q)**2
-        f.require(op('>=',ds[t],threshold))
+        T=threshold(p-t,Q)
+        f.require(op('>=',ds[t],T))
         f.require(op('<=',total(ds[t:]),op('-',m*m,total(all_weights))))
 
     def recover(sol,needs):
         ids=[sol[i] for i in order]
         out=[[] for _ in ids]
-        holes={sol[r] for r in used}
+        if sorted(ids) != list(range(p)):
+            raise ValueError("bad bin permutation")
+        hole_list=[sol[r] for r in used]
+        if any(not 0 <= r < m for r in hole_list):
+            raise ValueError("bad special radius")
         for i,group in zip(ids,slots):
-            out[i]=[sol[r] for r in group if sol[r]>=0]
-            holes.update(out[i])
+            values=[sol[r] for r in group]
+            if any(not -1 <= r < m for r in values):
+                raise ValueError("bad small-slot radius")
+            out[i]=[r for r in values if r>=0]
+            hole_list.extend(out[i])
+        holes=set(hole_list)
+        if len(holes) != len(hole_list):
+            raise ValueError("repeated real radius")
         if t<p:
             targets=[needs[i] for i in ids[t:]]
             targets[-1]+=m*m-sum(map(weight,holes))-sum(targets)
             for i,items in zip(ids[t:],partition(m,holes,targets)):
                 out[i]=items
+        if any(sum(map(weight,group))<d for group,d in zip(out,needs)):
+            raise ValueError("model recovery left an unmet demand")
         return out
     return recover
 
 
+def ball_union(adj,centers):
+    """Max-residual propagation. Each finalized vertex sends at most once."""
+    heap=[(-r,c) for r,c in centers.items()]
+    heapify(heap)
+    covered=set()
+    while heap:
+        neg,v=heappop(heap)
+        if v in covered:
+            continue
+        covered.add(v)
+        if neg<0:
+            for u in adj[v]:
+                if u not in covered:
+                    heappush(heap,(neg+1,u))
+    return covered
+
+
 def legalize(adj,m,centers):
     burned=set()
+    frontier=set()
+    cursor=0
     seq=[]
     for r in reversed(range(m)):
         if len(burned)==len(adj):
             break
-        spread=burned.union(v for u in burned for v in adj[u])
-        if len(spread)==len(adj):
-            # Choose a source still unburned at the start of the round.
-            c=next(v for v in range(len(adj)) if v not in burned)
+        spread={v for u in frontier for v in adj[u] if v not in burned}
+        if len(spread)+len(burned)==len(adj):
+            c=next(v for v in spread)
         else:
             c=centers.get(r,0)
-            if c in spread:
-                c=next(v for v in range(len(adj)) if v not in spread)
+            if c in burned or c in spread:
+                while cursor in burned or cursor in spread:
+                    # Do not discard newly spread vertices permanently except
+                    # as members of this round's spread, which will now burn.
+                    cursor+=1
+                c=cursor
+        if c in burned:
+            raise ValueError("illegal repeat ignition")
         seq.append(c)
-        burned=spread|{c}
-    assert len(burned)==len(adj)
-    distance_rows=[distances(adj,c) for c in seq]
-    assert all(distance_rows[i][seq[j]]>=j-i
-               for j in range(len(seq)) for i in range(j))
-    assert all(any(row[v]<=len(seq)-1-i for i,row in enumerate(distance_rows))
-               for v in range(len(adj)))
+        frontier=spread|{c}
+        burned.update(frontier)
+    if len(burned)!=len(adj):
+        raise ValueError("burning sequence did not finish in time")
     return seq
+
+
+def recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol):
+    centers={sol[r]:homes[sol[h]][sol[x]] for r,h,x in balls}
+    burned=ball_union(adj,centers)
+    intervals=[[v for v in p[1:-1] if v not in burned] for p in paths]
+    needs=list(map(len,intervals))
+    if [sol[d] for d in ds] != needs:
+        raise ValueError("symbolic residual lengths disagree with graph distances")
+    groups=recover(sol,needs)
+    for interval,group in zip(intervals,groups):
+        pos=0
+        for r in group:
+            take=min(weight(r),len(interval)-pos)
+            if take:
+                if r in centers:
+                    raise ValueError("repeated center radius")
+                centers[r]=interval[pos+take//2]
+                pos+=take
+        if pos!=len(interval):
+            raise ValueError("uncovered interval")
+    if len(ball_union(adj,centers)) != len(adj):
+        raise ValueError("recovered balls do not cover the original graph")
+    return legalize(adj,m,centers)
 
 
 def witness(adj,m,force_recursive=False):
@@ -228,36 +307,21 @@ def witness(adj,m,force_recursive=False):
         return None
     m=min(len(adj),m)
     marks,paths=corridors(adj)
+    paths=[p for p in paths if len(p)>2]  # direct edges stay in adj for distances
     marks=sorted(marks)
     for q in range(1,min(m,len(marks))+1):
         base=Formula()
         homes,balls,ds=geometry(base,adj,m,q,marks,paths)
         used=[r for r,h,x in balls]
-        direct=(not paths or (not force_recursive and m<=4*cutoff(len(paths),q)**2))
+        direct=(not paths or (not force_recursive and m<=cutoff(len(paths),q)))
         for t in ([0] if direct else range(len(paths)+1)):
             f=Formula()
             f.lines,f.names=base.lines.copy(),base.names.copy()
-            recover=(explicit_bins(f,m,used,ds) if direct else recursive_bins(f,m,used,ds,t))
+            recover=(explicit_bins(f,m,used,ds) if direct else recursive_bins(f,m,used,ds,t,[len(path)-2 for path in paths]))
             sol=f.solve()
             if sol is None:
                 continue
-            centers={sol[r]:homes[sol[h]][sol[x]] for r,h,x in balls}
-            burned=set()
-            for r,c in centers.items():
-                burned.update(v for v,dist in enumerate(distances(adj,c)) if dist<=r)
-            intervals=[[v for v in p[1:-1] if v not in burned] for p in paths]
-            groups=recover(sol,list(map(len,intervals)))
-            for interval,group in zip(intervals,groups):
-                pos=0
-                for r in group:
-                    take=min(weight(r),len(interval)-pos)
-                    if take:
-                        centers[r]=interval[pos+take//2]
-                        pos+=take
-                assert pos==len(interval)
-            assert all(any(distances(adj,c)[v]<=r for r,c in centers.items())
-                       for v in range(len(adj)))
-            return legalize(adj,m,centers)
+            return recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol)
     return None
 
 

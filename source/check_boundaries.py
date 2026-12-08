@@ -1,6 +1,6 @@
 """Check the least feasible m for a hole pattern and exercise the large ILP branch."""
 from math import isqrt
-from odd_reservoir import cutoff, partition, weight
+from odd_reservoir import threshold, partition, weight
 from reference_solver import Formula, recursive_bins
 
 
@@ -27,13 +27,13 @@ def main():
     cases=0
     for p in (1,2,3,4):
         for q in (0,1,7):
-            T=4*cutoff(p,q)**2
+            T=threshold(p,q)
             for mode in ('low','high','spread'):
-                m=isqrt(p*T)
+                m=max(q+1,isqrt(p*T))
                 while available(m,missing(m,q,mode))<p*T:
                     m+=1
                 holes=missing(m,q,mode)
-                assert available(m-1,missing(m-1,q,mode))<p*T
+                assert m <= q+1 or available(m-1,missing(m-1,q,mode))<p*T
                 targets=[T]*p
                 targets[-1]+=available(m,holes)-p*T
                 check_bins(m,holes,targets,partition(m,holes,targets))
@@ -41,7 +41,7 @@ def main():
     # Symbolic unknown radius pinned by a linear constraint. The first query
     # forces exact exhaustion; the second is short of total capacity by one.
     p,q=2,1
-    T=4*cutoff(p,q)**2
+    T=threshold(p,q)
     m=isqrt(2*T)+4
     holes={m-1}
     total=available(m,holes)
