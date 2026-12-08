@@ -21,7 +21,7 @@ def visit(name):
             for dep in line[7:].split():
                 visit(dep)
     print(name)
-for root in ('Round46', 'BandCli'):
+for root in ('Round47', 'AdaptiveCli'):
     visit(root)
 PY
 cd "$1"
@@ -34,11 +34,11 @@ done < "$dst/build_order.txt"
 if [ "${KERNEL_REPLAY:-1}" = 1 ]; then
   while read -r mod; do
     case "$mod" in
-      DirectionBand|IntegerBand|AutoBand*|Window*|Band*|GraphBand|GraphDimRefute|Rational*|Dim*|AxisAudit|Round46)
+      Adaptive*|Tight*|RationalSliceForward|HullObstruction|UnboundedHull|WideCandidates|SkewTriangle|FastAdaptive|GraphAdaptive|Round47)
         lake env leanchecker "$mod";;
     esac
   done < "$dst/build_order.txt"
 fi
 if [ "${VERIFY_RUNTIME:-1}" = 1 ]; then
-  lake env python3 "$here/check46.py" "$dst/BandCli.lean"
+  lake env python3 "$here/check47.py" "$dst/AdaptiveCli.lean"
 fi
