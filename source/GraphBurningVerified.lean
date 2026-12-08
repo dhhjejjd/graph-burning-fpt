@@ -3,6 +3,9 @@ import JsonComplete
 import CheckedHugeExample
 import FirstFitReplay
 import BatchArithmetic
+import BatchCount
+import CompactOddSize
+import CompactOddCheck
 import LinearBudget
 import GlobalBudget
 import CompactArithmetic
