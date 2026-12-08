@@ -8,10 +8,11 @@ cp "$here"/*.lean "$tmp/"
 python3 "$here/make_fixtures.py" "$tmp/fixtures"
 cd "$1"
 export LEAN_PATH="$tmp"
-for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ReplayCheck ReplayJson; do
+for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ShortestRoutes ExpandedShortest PointDistance ReplayCheck ReplayJson; do
   output="$(lake env lean --root="$tmp" -o "$tmp/$name.olean" "$tmp/$name.lean")"
   printf '%s\n' "$output"
   if grep -Eq "sorryAx|declaration uses .sorry." <<< "$output"; then exit 1; fi
 done
 lake env lean --run "$tmp/ReplayCli.lean" "$here/round12_compact_example.json"
 lake env lean --run "$tmp/ReplaySuite.lean" "$tmp/fixtures/manifest.txt"
+python3 "$here/check_distances.py" "$tmp/DistanceCli.lean" "$tmp"
