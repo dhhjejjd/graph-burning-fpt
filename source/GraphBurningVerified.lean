@@ -108,3 +108,4 @@ import ThinConservation
 import ThinRawBounds
 import ThinStage
 import ThinWire
+import ThinSparseWire
