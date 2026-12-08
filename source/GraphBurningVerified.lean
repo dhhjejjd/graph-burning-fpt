@@ -12,3 +12,5 @@ import MixedCapacity
 import OriginalGraphBurning
 import CorridorCounts
 import CorridorLengthCount
+
+import LeafBoundary
