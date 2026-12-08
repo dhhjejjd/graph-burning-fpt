@@ -9,7 +9,7 @@ from reference_solver import Formula, recursive_bins, witness
 
 def require(ok):
     if not ok:
-        raise RuntimeError("round 7 test failed")
+        raise RuntimeError("round 8 test failed")
 
 
 def coverage(adj, seq, m):
@@ -30,6 +30,8 @@ def tests():
     rng=Random(710)
     runs=0
     errors=set()
+    visited_negative_swap=False
+    maximum_swaps=0
     for p in (1,2,3,5):
         for q in (0,1,4,15):
             for j in range(4):
@@ -54,9 +56,20 @@ def tests():
                     D[-1]=T
                 c=partition_certificate(m,H,D)
                 verify(c)
-                errors.update(e for e in c["errors"])
+                errors.update(c["errors"])
+                for cut in c["cuts"]:
+                    visited_negative_swap |= any(s==-1 for _,_,s in cut["swaps"])
+                    maximum_swaps=max(maximum_swaps,len(cut["swaps"]))
                 runs+=1
-    require(0 in errors and min(errors)<0)
+    require(0 in errors and min(errors)<0 and visited_negative_swap and maximum_swaps>=3)
+    K,T=cutoff(2,0),threshold(2,0)
+    B=K+12
+    five=partition_certificate(B,[],[B*B-T-1,T+1])
+    verify(five)
+    require(five["errors"]==[0,-214,0] and len(five["cuts"][0]["swaps"])==5)
+    half=partition_certificate(K,[],[T,T])
+    verify(half)
+    require(half["errors"]==[0,0,0])
     T=threshold(3,4)
     K=cutoff(3,4)
     m=isqrt(3*T)+10
@@ -66,7 +79,7 @@ def tests():
         lambda c: c["groups"][0].append(c["groups"][1][0]),
         lambda c: c["groups"][0].remove(c["groups"][0][0]),
         lambda c: c["errors"].__setitem__(1,c["errors"][1]+1),
-        lambda c: c["pools"][0][0].__setitem__(0,(1,2)),
+        lambda c: c["fillers"][0].append(-1),
         lambda c: c["demands"].__setitem__(0,c["demands"][0]+1),
         lambda c: c["holes"].append(1),
     ):
@@ -78,7 +91,7 @@ def tests():
             pass
         else:
             raise RuntimeError("cert checker accepted a malformed witness")
-    print(f"{runs} constructive partitions; 6 bad certificates rejected. Example: K={K}, T={T}.")
+    print(f"{runs} constructive partitions; 6 bad certificates rejected; five-swap and m=K boundaries verified. Example: K={K}, T={T}.")
 
     # First peeled bucket forced to consist of 1+3, exactly two slots.
     # One special radius and at most two slots give Q=3 for two large bins.

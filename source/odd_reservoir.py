@@ -1,122 +1,121 @@
-"""Round 7: local reservoirs on adjacent cuts of an odd-item partition."""
+"""Exact odd-item partition via adaptively chosen constant-weight mirror pairs."""
 from bisect import bisect_right
-from functools import cache
 from itertools import accumulate
 
 
-@cache
-def cutoff(parts, holes):
-    if parts < 1 or holes < 0:
-        raise ValueError("invalid partition parameters")
-    k = 16
-    while (k < 8*(parts+holes+1) or
-           k//4 <= 2*(holes+(parts-1)*(4*(k.bit_length()-1)+1))+2):
-        k *= 2
-    return k
+def cutoff(p,q):
+    if p<1 or q<0:
+        raise ValueError("invalid group / hole count")
+    return max(16*(p+q+1),8*(q+11*(p-1)+1))
 
 
-def threshold(p, q):
-    if p < 1 or q < 0:
-        raise ValueError("invalid partition parameters")
-    if p == 1:
+def threshold(p,q):
+    K=cutoff(p,q)
+    if p==1:
         return 0
-    k = cutoff(p, q)
-    b = k.bit_length()-1
-    return max((4*b+9)*k, ((3*k//4)**2+p-1)//p)
+    return 2*K*((K//2+p-1)//p)
 
 
-def weight(index):
-    return 2*index+1
+def weight(r):
+    return 2*r+1
 
 
-def reserve(p, holes, k):
-    used = set(holes)
-    chain = []
-    b = k.bit_length()-1
-    for _ in range(p-1):
-        pairs = []
-        for j in range(2*b):
-            delta = 1 << (j % b)
-            a = next(x for x in range(k//4) if x not in used and x+delta not in used)
-            used.update((a, a+delta))
-            pairs.append((a, a+delta))
-        z = next(x for x in range(k//4) if x not in used)
-        used.add(z)
-        chain.append((pairs, z))
-    return chain, used-set(holes)
-
-
-def partition_certificate(m, holes, demands):
-    holes, demands = list(holes), list(demands)
-    p = len(demands)
-    H = set(holes)
-    if (m < 0 or not p or len(H) != len(holes)
-        or any(not 0 <= r < m for r in H)
-        or any(d < threshold(p, len(H)) for d in demands)):
+def partition_certificate(m,holes,demands):
+    holes, demands=list(holes),list(demands)
+    p=len(demands)
+    H=set(holes)
+    if (m<0 or p<1 or len(holes)!=len(H) or any(not 0<=r<m for r in H)
+        or min(demands)<threshold(p,len(H))):
         raise ValueError("outside theorem hypotheses")
-    targets = demands[:]
-    extra = m*m - sum(map(weight, H)) - sum(targets)
-    if extra < 0:
-        raise ValueError("insufficient total available weight")
-    targets[-1] += extra
-    result = dict(m=m, holes=sorted(H), demands=demands)
-    if p == 1:
-        return result | dict(groups=[[r for r in range(m) if r not in H]], pools=[], errors=[0,0])
+    D=demands[:]
+    W=m*m-sum(map(weight,H))
+    if W<sum(D):
+        raise ValueError("insufficient total capacity")
+    D[-1]+=W-sum(D)
+    result=dict(m=m,holes=sorted(H),demands=demands)
+    if p==1:
+        return result | dict(groups=[[r for r in range(m) if r not in H]],
+                             cuts=[],errors=[0,0],fillers=[[]])
+    K=cutoff(p,len(H))
+    B=K+4*(p+len(H)+1)
+    reflect=lambda r: K-1-r
+    labels={r for r in range(K//2) if r not in H and reflect(r) not in H}
+    reserved=labels | {reflect(r) for r in labels}
+    quotient,remainder=divmod(len(labels),p)
+    count=[quotient+(i<remainder) for i in range(p)]
+    slack=[d-2*K*c for d,c in zip(D,count)]
+    groups=[[] for _ in D]
+    for r in range(m-1,B-1,-1):
+        if r in H:
+            continue
+        i=next(i for i,s in enumerate(slack) if s>=weight(r))
+        groups[i].append(r)
+        slack[i]-=weight(r)
+    small=[r for r in range(min(B,m)) if r not in H and r not in reserved]
+    prefix=[0,*accumulate(map(weight,small))]
+    errors=[0]
+    prev=0
+    for i,s in enumerate(accumulate(slack)):
+        j=bisect_right(prefix,s)-1
+        errors.append(prefix[j]-s)
+        groups[i].extend(small[prev:j])
+        prev=j
 
-    k = cutoff(p,len(H))
-    b = k.bit_length()-1
-    chain, reserved = reserve(p,H,k)
-    baseline = [0]*p
-    for i, (pairs, z) in enumerate(chain):
-        a = sum(weight(u) for u,v in pairs)
-        v = sum(weight(u)+weight(v) for u,v in pairs) + weight(z)
-        baseline[i] += a+k
-        baseline[i+1] += v-a-k
-    slack = [d-a for d,a in zip(targets,baseline)]
-    bins = [[] for _ in demands]
-    for r in range(m-1,k-1,-1):
-        if r not in H:
-            i = next(i for i,s in enumerate(slack) if s >= weight(r))
-            bins[i].append(r)
-            slack[i] -= weight(r)
-    low = [r for r in range(min(k,m)) if r not in H and r not in reserved]
-    prefix = [0, *accumulate(map(weight,low))]
-    cuts, errors = [0],[0]
-    for s in accumulate(slack):
-        c = bisect_right(prefix,s)-1
-        cuts.append(c)
-        errors.append(prefix[c]-s)
-    for i in range(p):
-        bins[i].extend(low[cuts[i]:cuts[i+1]])
-
-    for i,(pairs,z) in enumerate(chain):
-        inc = k - errors[i+1]
-        if inc % 2:
-            bins[i].append(z)
-            inc -= weight(z)
-        else:
-            bins[i+1].append(z)
-        for j in range(2):
-            portion = min(inc,2*k-2)
-            inc -= portion
-            for lo,hi in pairs[j*b:(j+1)*b]:
-                if portion & (2*(hi-lo)):
-                    lo,hi = hi,lo
-                bins[i].append(lo)
-                bins[i+1].append(hi)
-        if inc != 0:
-            raise ArithmeticError("binary correction budget exhausted")
-    return result | dict(groups=bins,pools=chain,errors=errors)
-
-
-def partition(m, holes, targets):
-    return partition_certificate(m,holes,targets)["groups"]
+    free=set(labels)
+    cuts=[]
+    half=K//2
+    for i,error in enumerate(errors[1:-1]):
+        flow=-error
+        parity=None
+        if flow%2:
+            parity=next(a for a in range(half) if a in free)
+            free.remove(parity)
+            groups[i].append(parity)
+            groups[i+1].append(reflect(parity))
+            count[i+1]-=1
+            flow-=weight(parity)
+        swaps=[]
+        sign=1 if flow>=0 else -1
+        delta=abs(flow)//2
+        while delta:
+            t=min(delta,K//4)
+            a=next(a for a in range(half-t) if a in free and a+t in free)
+            b=a+t
+            free.remove(a)
+            free.remove(b)
+            L=[b,reflect(a)]
+            R=[a,reflect(b)]
+            if sign<0:
+                L,R=R,L
+            groups[i].extend(L)
+            groups[i+1].extend(R)
+            count[i]-=1
+            count[i+1]-=1
+            swaps.append([a,b,sign])
+            delta-=t
+        cuts.append(dict(parity=parity,swaps=swaps))
+    fillers=[]
+    rest=iter(sorted(free))
+    for i,n in enumerate(count):
+        if n<0:
+            raise ArithmeticError("correction exceeds reserved pair budget")
+        group=[next(rest) for _ in range(n)]
+        fillers.append(group)
+        for a in group:
+            groups[i].extend((a,reflect(a)))
+    if next(rest,None) is not None:
+        raise ArithmeticError("unused mirror pair")
+    return result | dict(groups=groups,cuts=cuts,errors=errors,fillers=fillers)
 
 
-if __name__ == '__main__':
+def partition(m,holes,demands):
+    return partition_certificate(m,holes,demands)["groups"]
+
+
+if __name__=="__main__":
     import json
     from sys import argv
-    with open(argv[1],encoding="utf-8") as stream:
-        data = json.load(stream)
-    with open(argv[2],"x",encoding="utf-8") as stream:
-        json.dump(partition_certificate(**data),stream)
+    with open(argv[1],encoding="utf-8") as f:
+        data=json.load(f)
+    with open(argv[2],"x",encoding="utf-8") as f:
+        json.dump(partition_certificate(**data),f)
