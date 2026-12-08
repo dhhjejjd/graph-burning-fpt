@@ -2,13 +2,21 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ "$#" -ne 1 ]; then echo "Pass a Mathlib Lake project" >&2; exit 2; fi
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+if [ -n "${BURNING_BUILD_DIR:-}" ]; then
+  mkdir -p -- "$BURNING_BUILD_DIR"
+  tmp="$(cd "$BURNING_BUILD_DIR" && pwd)"
+  if [ -n "$(ls -A "$tmp")" ]; then
+    echo "BURNING_BUILD_DIR must be empty" >&2; exit 2
+  fi
+else
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+fi
 cp "$here"/*.lean "$tmp/"
 python3 "$here/make_fixtures.py" "$tmp/fixtures"
 cd "$1"
 export LEAN_PATH="$tmp"
-for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ShortestRoutes ExpandedShortest PointDistance ReplayCheck ExactSpan ReplayComplete SemanticComplete MarkerContact ReplayJson JsonComplete NormalForm CorridorCapacity NormalFormIff CapacityEncoding Round7Arithmetic GlobalBudget MirrorArithmetic LinearBudget CompactArithmetic BatchArithmetic FirstFitReplay OrdinaryPacking OddStreams ReserveRequests BinaryRefill ReserveLayout BinLedger ExactOddPartition Round6Theorem LargeGapBridge MixedCapacity DartCycle DartSections DartCorridors OrientedCorridors CollapseIso BurnTransport FiniteCorridors CorridorCounts CorridorLengthCount ComponentMarks OriginalGraphBurning LeafExtremal StarPacking HighDegreeBound MaxLeafCorridors LeafBoundary CapacityList CapacityPolicy MinimumPolicy AdaptiveCapacity CapacitySlots IntegerCapacity AffineCapacity LinearSlotClauses AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse SparseSmoke GuardedFormula ExpressionCircuit BoxedBranch CompactLayout CompactEmit CompactSize ColumnModel CompactIO CompactCli CompactSmoke SizeSeparation ModelDecode DecodedGeometry PayloadPlan ModelCli GraphBurningVerified; do
+for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ShortestRoutes ExpandedShortest PointDistance ReplayCheck ExactSpan ReplayComplete SemanticComplete MarkerContact ReplayJson JsonComplete NormalForm CorridorCapacity NormalFormIff CapacityEncoding Round7Arithmetic GlobalBudget MirrorArithmetic LinearBudget CompactArithmetic BatchArithmetic FirstFitReplay OrdinaryPacking OddStreams ReserveRequests BinaryRefill ReserveLayout BinLedger ExactOddPartition Round6Theorem LargeGapBridge MixedCapacity DartCycle DartSections DartCorridors OrientedCorridors CollapseIso BurnTransport FiniteCorridors CorridorCounts CorridorLengthCount ComponentMarks OriginalGraphBurning LeafExtremal StarPacking HighDegreeBound MaxLeafCorridors LeafBoundary CapacityList CapacityPolicy MinimumPolicy AdaptiveCapacity CapacitySlots IntegerCapacity AffineCapacity LinearSlotClauses AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse SparseSmoke GuardedFormula ExpressionCircuit BoxedBranch CompactLayout CompactEmit CompactSize ColumnModel CompactIO CompactCli CompactSmoke SizeSeparation ModelDecode DecodedGeometry PayloadPlan ModelCli HistoryEngine HistoryCheck ArcEngine CorridorHistory HistoryIO HistoryCliIO ListCoverPlan ModelHistory SingleTail GrowModel HistoryWire HistoryCli HistorySmoke GraphBurningVerified; do
   output="$(lake env lean -j 1 --root="$tmp" -o "$tmp/$name.olean" "$tmp/$name.lean")"
   printf '%s\n' "$output"
   if grep -Eq "sorryAx|declaration uses .sorry." <<< "$output"; then exit 1; fi
@@ -21,8 +29,9 @@ lake env lean -j 1 --run "$tmp/CompactSmoke.lean"
 lake env lean -j 1 --run "$tmp/CompactCli.lean" check "$here/compact_example_graph.json" "$here/compact_example_model.json"
 lake env lean -j 1 --run "$tmp/CompactCli.lean" check "$here/compact_example_graph.json" "$here/compact_example_z3_model.json"
 lake env lean -j 1 --run "$tmp/ModelCli.lean" "$here/compact_example_graph.json" "$here/compact_example_model.json"
+bash "$here/check_history_io.sh" "$tmp" "$here"
 if [ "${KERNEL_REPLAY:-0}" = 1 ]; then
-  for name in MinimumPolicy AdaptiveCapacity IntegerCapacity AffineCapacity AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse GuardedFormula ExpressionCircuit BoxedBranch CompactLayout CompactEmit CompactSize ColumnModel CompactIO SizeSeparation ModelDecode DecodedGeometry PayloadPlan GraphBurningVerified; do
+  for name in MinimumPolicy AdaptiveCapacity IntegerCapacity AffineCapacity AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse GuardedFormula ExpressionCircuit BoxedBranch CompactLayout CompactEmit CompactSize ColumnModel CompactIO SizeSeparation ModelDecode DecodedGeometry PayloadPlan HistoryEngine HistoryCheck ArcEngine CorridorHistory HistoryIO HistoryCliIO ListCoverPlan ModelHistory SingleTail GrowModel HistoryWire GraphBurningVerified; do
     lake env leanchecker "$name"
     printf 'Kernel replay: %s\n' "$name"
   done
