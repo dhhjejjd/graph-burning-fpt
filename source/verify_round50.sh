@@ -21,7 +21,7 @@ def visit(name):
             for dep in line[7:].split():
                 visit(dep)
     print(name)
-for root in ('Round49', 'SpatialCli', 'PlanarCli'):
+for root in ('Round50', 'WidthCli', 'SpatialCli'):
     visit(root)
 PY
 cd "$1"
@@ -34,11 +34,11 @@ done < "$dst/build_order.txt"
 if [ "${KERNEL_REPLAY:-1}" = 1 ]; then
   while read -r mod; do
     case "$mod" in
-      PureRecertify|Direct*|Spatial*|GraphSpatial|Round49)
+      SpatialVertices|SpatialDual|DualIntegral|DualFrame|DualSearch|SpatialFind|AxisBounds|WidthCuts|WidthAdversary|PrismMatrix|PrismCount|WidthFallback|GraphWidth|WidthOptimize|WidthCli|Round50)
         lake env leanchecker "$mod";;
     esac
   done < "$dst/build_order.txt"
 fi
 if [ "${VERIFY_RUNTIME:-1}" = 1 ]; then
-  lake env python3 "$here/check49.py" "$dst/SpatialCli.lean" "$dst/PlanarCli.lean"
+  lake env python3 "$here/check50.py" "$dst/WidthCli.lean" "$dst/SpatialCli.lean" "$dst"
 fi
