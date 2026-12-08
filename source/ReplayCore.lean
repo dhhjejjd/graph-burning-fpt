@@ -198,15 +198,22 @@ def viaDirect [DecidableEq C] (m : Nat) (L : List G.Record) (s : Source G)
           H.2 (min_le_right _ _)⟩
       · exact none) else none
 
+def chooseSpan {m : Nat} {L : List G.Record} {e : C} {side : Bool}
+    (a : Span G m L e side) (opt : Option (Span G m L e side)) : Span G m L e side :=
+  match opt with
+  | none => a
+  | some b => if a.w≤b.w then b else a
+
+def spanStep [DecidableEq C] (T : G.Table) (m : Nat) (ss : List (Source G))
+    (blocks : List (Chunk C)) (e : C) (side : Bool)
+    (best : Span G m (G.records ss blocks) e side) (row : {s // s∈ss}) :
+    Span G m (G.records ss blocks) e side :=
+  G.chooseSpan (G.chooseSpan best (G.viaEnd T m _ row.val (G.mem_source row.prop) e side))
+    (G.viaDirect m _ row.val (G.mem_source row.prop) e side)
+
 def span [DecidableEq C] (T : G.Table) (m : Nat) (ss : List (Source G))
     (blocks : List (Chunk C)) (e : C) (side : Bool) :
     Span G m (G.records ss blocks) e side :=
-  ss.attach.foldl (fun best ⟨s,H⟩ =>
-    let candidates := [G.viaEnd T m _ s (G.mem_source H) e side,
-                       G.viaDirect m _ s (G.mem_source H) e side]
-    candidates.foldl (fun a opt =>
-      match opt with
-      | none => a
-      | some b => if a.w≤b.w then b else a) best) ⟨0,RawSide.zero⟩
+  ss.attach.foldl (G.spanStep T m ss blocks e side) ⟨0,RawSide.zero⟩
 
 end BurningVerified.Corridors
