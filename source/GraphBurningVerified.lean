@@ -109,3 +109,4 @@ import ThinRawBounds
 import ThinStage
 import ThinWire
 import ThinSparseWire
+import BandBounds
