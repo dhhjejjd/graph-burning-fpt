@@ -103,8 +103,8 @@ def tests():
         W=m*m-weight(m-1)-4
         D=[T,4,W-T+short]
         recover=recursive_bins(f,m,[special],D,1,D)
-        require(len(f.names)==1+3+isqrt(4))
-        slots=f.names[-2:]
+        require(len(recover.radii)==isqrt(4))
+        slots=recover.radii
         f.require(f"(= {slots[0]} 0)")
         f.require(f"(= {slots[1]} 1)")
         sol=f.solve()

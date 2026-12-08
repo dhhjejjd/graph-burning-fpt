@@ -6,7 +6,7 @@ from ctypes.util import find_library
 from functools import cache
 from itertools import combinations
 from heapq import heapify, heappush, heappop
-from math import isqrt
+from budget import schedule
 import re
 from check_geometry import corridors, distances, graph, subdivided
 from odd_reservoir import cutoff, threshold, partition, weight
@@ -155,76 +155,121 @@ def explicit_bins(f,m,used,demands):
                            for i in range(len(ds))]
 
 
-def recursive_bins(f,m,used,demands,t,upper=None):
-    # t small bins; Q is a deterministic upper bound on the current hole count.
+def threshold_expr(f,s,q,Q):
+    """Round-8 T(s,q) with a true count term q; Q is only its known bound."""
+    if s==1:
+        return 0
+    if type(q) is int:
+        return threshold(s,q)
+    K=f.term(extremum(op('*',16,op('+',s+1,q)),
+                      op('*',8,op('+',11*(s-1)+1,q)), '>='))
+    G=(cutoff(s,Q)+2*s-1)//(2*s)
+    g=f.var(1,G)
+    f.require(op('<=',K,op('*',2*s,g)))
+    f.require(op('<',op('*',2*s,op('-',g,1)),K))
+    bits=[f.var(0,1) for _ in range(G.bit_length())]
+    f.require(op('=',g,total([op('*',2**j,b) for j,b in enumerate(bits)])))
+    return f.term(total([op('*',2**(j+1),op('ite',op('=',b,1),K,0))
+                         for j,b in enumerate(bits)]))
+
+
+def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True):
     p=len(demands)
-    if p < 1 or not 0 <= t <= p or (upper is not None and
-       (len(upper) != p or min(upper) < 0)):
-        raise ValueError("invalid mixed branch parameters")
+    q=len(used)
+    Q,caps,_=schedule(m,p,q,t,upper)
     if upper is not None:
         for d,u in zip(demands,upper):
             f.require(op('<=',d,u))
     for d in demands:
         f.require(op('>=',d,0))
-    sorted_upper = sorted(upper) if upper is not None else None
+    for r in used:
+        f.require(op('<=',0,r,m-1))
+    f.distinct(used)
     order=[f.var(0,p-1) for _ in range(p)]
     f.distinct(order)
     ds=[f.term(select(i,demands)) for i in order]
     for a,b in zip(ds,ds[1:]):
         f.require(op('<=',a,b))
-    Q=len(used)
-    slots=[]
-    occupied=list(used)
-    all_weights=[op('+',1,op('*',2,r)) for r in used]
+
+    # A shared pool, sorted by radius. Owners are demand ranks, not radii.
+    # Only the suffix may be inactive, and -1 contributes zero weight.
+    R=Q[-1]-q
+    radii=[f.var(-1,m-1) for _ in range(R)]
+    owners=[f.var(0,t) for _ in radii]
+    for r,o in zip(radii,owners):
+        f.require(op('=',op('=',r,-1),op('=',o,0)))
+        for u in used:
+            f.require(op('distinct',u,r))
+    for a,b in zip(radii,radii[1:]):
+        f.require(op('or',op('=',b,-1),op('and',op('>=',a,0),op('<',a,b))))
+
+    local=[]
+    used_count=[q]
+    weights=[op('+',1,op('*',2,r)) for r in used]
     for i in range(t):
-        T=threshold(p-i,Q)
+        tests=[op('=',o,i+1) for o in owners]
+        n=f.term(total([op('ite',s,1,0) for s in tests]))
+        w=f.term(total([op('ite',s,op('+',1,op('*',2,r)),0)
+                        for s,r in zip(tests,radii)]))
+        local.append(n)
+        weights.append(w)
+        used_count.append(f.term(total([q,*local])))
+        f.require(op('<=',n,caps[i]))
+        f.require(op('<=',used_count[-1],Q[i+1]))
+        f.require(op('>=',w,ds[i]))
+        T=threshold_expr(f,p-i,used_count[i] if actual_counts else Q[i],Q[i])
         f.require(op('<',ds[i],T))
-        group=[]
-        local_weights=[]
-        U = max(0,T-1)
-        if sorted_upper is not None:
-            U = min(U,sorted_upper[i])
-        c = min(m,isqrt(U))
-        for _ in range(c):
-            r=f.var(-1,m-1)
-            occupied.append(f.term(op('ite',op('=',r,-1),-len(occupied)-1,r)))
-            local_weights.append(f.term(op('ite',op('=',r,-1),0,op('+',1,op('*',2,r)))))
-            group.append(r)
-        f.require(op('>=',total(local_weights),ds[i]))
-        slots.append(group)
-        all_weights.extend(local_weights)
-        Q+=c
-    f.distinct(occupied)
     if t<p:
-        T=threshold(p-t,Q)
+        T=threshold_expr(f,p-t,used_count[t] if actual_counts else Q[t],Q[t])
         f.require(op('>=',ds[t],T))
-        f.require(op('<=',total(ds[t:]),op('-',m*m,total(all_weights))))
+        f.require(op('<=',total(ds[t:]),op('-',m*m,total(weights))))
 
     def recover(sol,needs):
         ids=[sol[i] for i in order]
+        if sorted(ids)!=list(range(p)):
+            raise ValueError("invalid permutation")
         out=[[] for _ in ids]
-        if sorted(ids) != list(range(p)):
-            raise ValueError("bad bin permutation")
-        hole_list=[sol[r] for r in used]
-        if any(not 0 <= r < m for r in hole_list):
-            raise ValueError("bad special radius")
-        for i,group in zip(ids,slots):
-            values=[sol[r] for r in group]
-            if any(not -1 <= r < m for r in values):
-                raise ValueError("bad small-slot radius")
-            out[i]=[r for r in values if r>=0]
-            hole_list.extend(out[i])
-        holes=set(hole_list)
-        if len(holes) != len(hole_list):
-            raise ValueError("repeated real radius")
+        excluded=[sol[r] for r in used]
+        if any(not 0<=r<m for r in excluded):
+            raise ValueError("invalid special radius")
+        prev=-1
+        inactive=False
+        for r,o in zip(radii,owners):
+            r,o=sol[r],sol[o]
+            if o==0 and r==-1:
+                inactive=True
+                continue
+            if not (1<=o<=t and prev<r<m and not inactive):
+                raise ValueError("invalid shared slot")
+            prev=r
+            excluded.append(r)
+            out[ids[o-1]].append(r)
+        holes=set(excluded)
+        if len(holes)!=len(excluded):
+            raise ValueError("duplicate radius recovered")
+        count=q
+        for j in range(t):
+            i=ids[j]
+            T=threshold(p-j,count if actual_counts else Q[j])
+            if needs[i]>=T or len(out[i])>caps[j]:
+                raise ValueError("invalid peeled group")
+            count+=len(out[i])
+            if count>Q[j+1]:
+                raise ValueError("invalid prefix cardinality")
         if t<p:
             targets=[needs[i] for i in ids[t:]]
-            targets[-1]+=m*m-sum(map(weight,holes))-sum(targets)
+            if min(targets)<threshold(p-t,count if actual_counts else Q[t]):
+                raise ValueError("tail is below threshold")
             for i,items in zip(ids[t:],partition(m,holes,targets)):
                 out[i]=items
-        if any(sum(map(weight,group))<d for group,d in zip(out,needs)):
-            raise ValueError("model recovery left an unmet demand")
+        if any(sum(map(weight,g))<d for g,d in zip(out,needs)):
+            raise ValueError("recovery left unmet demand")
         return out
+
+    recover.radii=radii
+    recover.owners=owners
+    recover.prefix_budgets=Q
+    recover.caps=caps
     return recover
 
 
@@ -314,7 +359,7 @@ def witness(adj,m,force_recursive=False):
         homes,balls,ds=geometry(base,adj,m,q,marks,paths)
         used=[r for r,h,x in balls]
         direct=(not paths or (not force_recursive and m<=cutoff(len(paths),q)))
-        for t in ([0] if direct else range(len(paths)+1)):
+        for t in ([0] if direct else range(len(paths))):
             f=Formula()
             f.lines,f.names=base.lines.copy(),base.names.copy()
             recover=(explicit_bins(f,m,used,ds) if direct else recursive_bins(f,m,used,ds,t,[len(path)-2 for path in paths]))

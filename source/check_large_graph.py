@@ -58,7 +58,7 @@ def run(extra):
     needs=[len(path)-2-2*r for path in paths]
     # With the pinned central ball, these are valid corridor-specific bounds.
     rec=recursive_bins(f,m,[radius],demands,1,needs)
-    slots=f.names[-2:]
+    slots=rec.radii
     for s,value in zip(slots,(0,1)):
         f.require(op('=',s,value))
     sol=f.solve()
