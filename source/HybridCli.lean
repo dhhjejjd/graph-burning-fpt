@@ -1,5 +1,6 @@
 import HybridBisect
-import ThreeDecide
+import WideAdaptive
+import BoundedCosts
 
 open Lean BurningVerified Named HistoryEngine
 
@@ -50,6 +51,50 @@ theorem optimize33Json_certified (A : RawInput) :
     exact verifyHybrid_write A D.certificate W N V
 
 def main : List String → IO UInt32
+  | ["wide-solve",raw] => do
+    let ar ← parseRawFile raw
+    result (do optimizeWideJson (← ar))
+  | ["wide-stats",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let W ← optimizeWide (← ar)
+      pure (Json.mkObj [("certificate",writeAdaptive W.certificate),
+        ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
+  | ["bounded-nodes",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if k≤4 then
+        let P := A.boundedMeasured k
+        pure (Json.mkObj [("feasible",toJson P.1),("nodes",toJson P.2)])
+      else throw "bounded-nodes supports only budgets zero through four")
+  | ["bounded-solve",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if k≤4 then
+        match A.solveBounded k with
+        | some ns => pure (Json.mkObj [("feasible",toJson true),("names",namesJson ns)])
+        | none => pure (Json.mkObj [("feasible",toJson false)])
+      else throw "bounded-solve supports only budgets zero through four")
+  | ["solve-exact-four",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      match A.solveExactFour with
+      | some D => pure (Json.mkObj [("optimumFour",toJson true),("certificate",writePairNames D)])
+      | none => pure (Json.mkObj [("optimumFour",toJson false)]))
+  | ["adaptive-solve",raw] => do
+    let ar ← parseRawFile raw
+    result (do optimizeAdaptiveJson (← ar))
+  | ["adaptive-stats",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let W ← optimizeAdaptive (← ar)
+      pure (Json.mkObj [("certificate",writeAdaptive W.certificate),
+        ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
   | ["solve",raw] => do
     let ar ← parseRawFile raw
     result (do optimizeHybridJson (← ar))
@@ -105,13 +150,13 @@ def main : List String → IO UInt32
     let ar ← parseRawFile raw
     let cr ← parseJsonFile cert
     result (do
-      let W ← verify33 (← ar) (← cr)
+      let W ← verify34 (← ar) (← cr)
       pure (Json.mkObj [("accepted",toJson true),("rounds",toJson W.1)]))
   | ["names",raw,cert] => do
     let ar ← parseRawFile raw
     let cr ← parseJsonFile cert
     result (do
-      let W ← verify33 (← ar) (← cr)
+      let W ← verify34 (← ar) (← cr)
       pure (namesJson (W.2.names ())))
   | ["profile",raw,b] => do
     let ar ← parseRawFile raw
@@ -164,5 +209,5 @@ def main : List String → IO UInt32
         checkedWrite A ⟨k,some C,.weighted L⟩
       else throw "use volume or weighted")
   | _ => do
-    IO.eprintln "usage: verify RAW CERT | names RAW CERT | profile RAW B [TARGETS] | weights RAW B WEIGHTS | volume RAW K COVER TARGETS | weighted RAW K COVER WEIGHTS | auto RAW K COVER | from-model RAW K MODEL TARGETS"
+    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | wide-solve RAW | wide-stats RAW | bounded-solve RAW B | bounded-nodes RAW B | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
     pure 2

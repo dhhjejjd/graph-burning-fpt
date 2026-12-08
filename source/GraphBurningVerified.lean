@@ -66,3 +66,12 @@ import FastPair
 import PairOptimal
 import PairCosts
 import ThreeDecide
+import TinyDecide
+import BoundedSearch
+import AdaptiveSearch
+import AdaptiveOptimal
+import AdaptiveCosts
+import BoundedCover
+import WideAdaptive
+import WideCosts
+import BoundedCosts
