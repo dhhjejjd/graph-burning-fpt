@@ -8,7 +8,7 @@ cp "$here"/*.lean "$tmp/"
 python3 "$here/make_fixtures.py" "$tmp/fixtures"
 cd "$1"
 export LEAN_PATH="$tmp"
-for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ShortestRoutes ExpandedShortest PointDistance ReplayCheck ExactSpan ReplayComplete SemanticComplete MarkerContact ReplayJson JsonComplete NormalForm CorridorCapacity NormalFormIff CapacityEncoding Round7Arithmetic GlobalBudget MirrorArithmetic LinearBudget CompactArithmetic BatchArithmetic FirstFitReplay OrdinaryPacking OddStreams ReserveRequests BinaryRefill ReserveLayout BinLedger ExactOddPartition Round6Theorem LargeGapBridge MixedCapacity DartCycle DartSections DartCorridors OrientedCorridors CollapseIso BurnTransport FiniteCorridors CorridorCounts CorridorLengthCount ComponentMarks OriginalGraphBurning LeafExtremal StarPacking HighDegreeBound MaxLeafCorridors LeafBoundary CapacityList CapacityPolicy MinimumPolicy AdaptiveCapacity CapacitySlots IntegerCapacity AffineCapacity LinearSlotClauses AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit GraphBurningVerified; do
+for name in BurningSemantics CorridorRecovery RecordRecovery CheckedHugeExample ReplayCore ShortestRoutes ExpandedShortest PointDistance ReplayCheck ExactSpan ReplayComplete SemanticComplete MarkerContact ReplayJson JsonComplete NormalForm CorridorCapacity NormalFormIff CapacityEncoding Round7Arithmetic GlobalBudget MirrorArithmetic LinearBudget CompactArithmetic BatchArithmetic FirstFitReplay OrdinaryPacking OddStreams ReserveRequests BinaryRefill ReserveLayout BinLedger ExactOddPartition Round6Theorem LargeGapBridge MixedCapacity DartCycle DartSections DartCorridors OrientedCorridors CollapseIso BurnTransport FiniteCorridors CorridorCounts CorridorLengthCount ComponentMarks OriginalGraphBurning LeafExtremal StarPacking HighDegreeBound MaxLeafCorridors LeafBoundary CapacityList CapacityPolicy MinimumPolicy AdaptiveCapacity CapacitySlots IntegerCapacity AffineCapacity LinearSlotClauses AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse SparseSmoke GraphBurningVerified; do
   output="$(lake env lean -j 1 --root="$tmp" -o "$tmp/$name.olean" "$tmp/$name.lean")"
   printf '%s\n' "$output"
   if grep -Eq "sorryAx|declaration uses .sorry." <<< "$output"; then exit 1; fi
@@ -16,8 +16,9 @@ done
 lake env lean -j 1 --run "$tmp/ReplayCli.lean" "$here/round12_compact_example.json"
 lake env lean -j 1 --run "$tmp/ReplaySuite.lean" "$tmp/fixtures/manifest.txt"
 python3 "$here/check_distances.py" "$tmp/DistanceCli.lean" "$tmp"
+lake env lean -j 1 --run "$tmp/SparseSmoke.lean"
 if [ "${KERNEL_REPLAY:-0}" = 1 ]; then
-  for name in MinimumPolicy AdaptiveCapacity IntegerCapacity AffineCapacity AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit; do
+  for name in MinimumPolicy AdaptiveCapacity IntegerCapacity AffineCapacity AffineGraphBridge OriginalAffine ProfileGuards AffineSplit CapacityAudit SymbolicAffine LinearFormula SymbolicGeometry SymbolicLayoutCore SymbolicLayout SymbolicInteger SymbolicBranch SlotLayout LayoutFormula AllocationFormula EmitSystems SparseSystems OriginalSparse; do
     lake env leanchecker "$name"
     printf 'Kernel replay: %s\n' "$name"
   done
