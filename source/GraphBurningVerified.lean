@@ -113,3 +113,6 @@ import BandBounds
 import FastBandCount
 import FastBandExec
 import BandBranchLower
+import FastRunWire
+import FastRunSize
+import FastRunOutputSize
