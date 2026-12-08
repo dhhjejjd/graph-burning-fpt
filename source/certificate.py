@@ -39,7 +39,12 @@ def verify(c):
     K=max(16*(p+q+1),8*(q+11*(p-1)+1))
     cut=K+4*(p+q+1)
     half=K//2
-    need(m>=K and min(D)>=2*K*((half+p-1)//p),"below sufficient threshold")
+    wide=c.get("wide",False)
+    need(type(wide) is bool,"bad wide flag")
+    if wide:
+        need(m>=2*K and min(D)>=22*K,"below wide threshold")
+    else:
+        need(m>=K and min(D)>=2*K*((half+p-1)//p),"below sufficient threshold")
     def mirror(r): return K-1-r
     all_pairs={a for a in range(half) if a not in holes and mirror(a) not in holes}
     taken=set()
@@ -49,6 +54,11 @@ def verify(c):
     floor=len(all_pairs)//p
     extra=len(all_pairs)%p
     base=[floor+(i<extra) for i in range(p)]
+    if wide:
+        base=c["base_counts"]
+        need(len(base)==p and sum(base)==len(all_pairs),"wrong total mirror budget")
+        need(all(type(n) is int and 11<=n<=d//(2*K) for n,d in zip(base,targets)),
+             "invalid per-group baseline")
     charged=[0]*p
     def owns(r,i):
         need(owner.get(r)==i,"pair endpoint assigned to wrong group")

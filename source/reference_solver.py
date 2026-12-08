@@ -6,10 +6,10 @@ from ctypes.util import find_library
 from functools import cache
 from itertools import combinations
 from heapq import heapify, heappush, heappop
-from budget import schedule
+from budget import schedule, wide_ready
 import re
 from check_geometry import corridors, distances, graph, subdivided
-from odd_reservoir import cutoff, threshold, partition, weight
+from odd_reservoir import cutoff, threshold, wide_threshold, partition, weight
 
 
 def op(f, *xs):
@@ -141,6 +141,58 @@ def geometry(f,adj,m,q,markers,paths):
     return homes,balls,d
 
 
+def geometry_certified(f,adj,m,q,markers,paths):
+    """One-sided endpoint witnesses; no global min/max equalities needed."""
+    D={v:distances(adj,v) for v in markers}
+    homes=[(v,) for v in markers]+paths
+    balls=[]
+    for j in range(q):
+        r=f.var(0,m-1)
+        h=f.var(0,len(homes)-1)
+        x=f.var(0,len(adj))
+        f.require(op('<=',x,select(h,[0 if len(H)==1 else len(H)-2 for H in homes])))
+        f.require(op('>=',x,select(h,[0 if len(H)==1 else 1 for H in homes])))
+        balls.append((r,h,x))
+
+    def margin(v,length,b,jamb=None,side=0):
+        r,h,x=b
+        opts=[]
+        for j,H in enumerate(homes):
+            here=op('=',h,j)
+            if len(H)==1:
+                dist=[D[v][H[0]]]
+            else:
+                dist=[op('+',x,D[v][H[0]]),
+                      op('-',len(H)-1+D[v][H[-1]],x)]
+            opts.extend(op('and',here,op('<=',op('+',length,d),r)) for d in dist)
+        if jamb is not None:
+            idx=len(markers)+jamb
+            L=len(paths[jamb])-1
+            pos=x if side==0 else op('-',L,x)
+            opts.append(op('and',op('=',h,idx),op('<=',pos,r),
+                           op('<=',length,op('+',pos,r))))
+        return opts
+
+    for v in markers:
+        f.require(op('or',*[entry for b in balls for entry in margin(v,0,b)]))
+    for b in balls:
+        f.require(op('or',*[entry for v in markers for entry in margin(v,0,b)]))
+    f.distinct([r for r,_,_ in balls])
+    demands=[]
+    for j,path in enumerate(paths):
+        U=len(path)-2
+        sides=[]
+        for side,v in enumerate((path[0],path[-1])):
+            a=f.var(0,U)
+            f.require(op('or',op('=',a,0),
+                         *[entry for b in balls for entry in margin(v,a,b,j,side)]))
+            sides.append(a)
+        d=f.var(0,U)
+        f.require(op('>=',op('+',d,*sides),U))
+        demands.append(d)
+    return homes,balls,demands
+
+
 def explicit_bins(f,m,used,demands):
     if not demands:
         return lambda sol,ds: []
@@ -155,14 +207,16 @@ def explicit_bins(f,m,used,demands):
                            for i in range(len(ds))]
 
 
-def threshold_expr(f,s,q,Q):
+def threshold_expr(f,s,q,Q,wide=False):
     """Round-8 T(s,q) with a true count term q; Q is only its known bound."""
     if s==1:
         return 0
     if type(q) is int:
-        return threshold(s,q)
+        return (wide_threshold if wide else threshold)(s,q)
     K=f.term(extremum(op('*',16,op('+',s+1,q)),
                       op('*',8,op('+',11*(s-1)+1,q)), '>='))
+    if wide:
+        return f.term(op('*',22,K))
     G=(cutoff(s,Q)+2*s-1)//(2*s)
     g=f.var(1,G)
     f.require(op('<=',K,op('*',2*s,g)))
@@ -173,10 +227,11 @@ def threshold_expr(f,s,q,Q):
                          for j,b in enumerate(bits)]))
 
 
-def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True):
+def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True,wide=False):
     p=len(demands)
     q=len(used)
-    Q,caps,_=schedule(m,p,q,t,upper)
+    Q,caps,_=schedule(m,p,q,t,upper,wide=wide)
+    Tnum=wide_threshold if wide else threshold
     if upper is not None:
         for d,u in zip(demands,upper):
             f.require(op('<=',d,u))
@@ -217,11 +272,17 @@ def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True):
         f.require(op('<=',n,caps[i]))
         f.require(op('<=',used_count[-1],Q[i+1]))
         f.require(op('>=',w,ds[i]))
-        T=threshold_expr(f,p-i,used_count[i] if actual_counts else Q[i],Q[i])
+        T=threshold_expr(f,p-i,used_count[i] if actual_counts else Q[i],Q[i],wide=wide)
         f.require(op('<',ds[i],T))
     if t<p:
-        T=threshold_expr(f,p-t,used_count[t] if actual_counts else Q[t],Q[t])
+        T=threshold_expr(f,p-t,used_count[t] if actual_counts else Q[t],Q[t],wide=wide)
         f.require(op('>=',ds[t],T))
+        if wide and p-t>=2:
+            # m >= 2 K(p-t,true_count)
+            s=p-t
+            z=used_count[t] if actual_counts else Q[t]
+            f.require(op('<=',op('*',32,op('+',s+1,z)),m))
+            f.require(op('<=',op('*',16,op('+',11*(s-1)+1,z)),m))
         f.require(op('<=',total(ds[t:]),op('-',m*m,total(weights))))
 
     def recover(sol,needs):
@@ -250,7 +311,7 @@ def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True):
         count=q
         for j in range(t):
             i=ids[j]
-            T=threshold(p-j,count if actual_counts else Q[j])
+            T=Tnum(p-j,count if actual_counts else Q[j])
             if needs[i]>=T or len(out[i])>caps[j]:
                 raise ValueError("invalid peeled group")
             count+=len(out[i])
@@ -258,9 +319,9 @@ def recursive_bins(f,m,used,demands,t,upper=None,*,actual_counts=True):
                 raise ValueError("invalid prefix cardinality")
         if t<p:
             targets=[needs[i] for i in ids[t:]]
-            if min(targets)<threshold(p-t,count if actual_counts else Q[t]):
+            if min(targets)<Tnum(p-t,count if actual_counts else Q[t]):
                 raise ValueError("tail is below threshold")
-            for i,items in zip(ids[t:],partition(m,holes,targets)):
+            for i,items in zip(ids[t:],partition(m,holes,targets,wide=wide)):
                 out[i]=items
         if any(sum(map(weight,g))<d for g,d in zip(out,needs)):
             raise ValueError("recovery left unmet demand")
@@ -319,14 +380,15 @@ def legalize(adj,m,centers):
     return seq
 
 
-def recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol):
+def recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol,certified=False):
     centers={sol[r]:homes[sol[h]][sol[x]] for r,h,x in balls}
     burned=ball_union(adj,centers)
     intervals=[[v for v in p[1:-1] if v not in burned] for p in paths]
     needs=list(map(len,intervals))
-    if [sol[d] for d in ds] != needs:
-        raise ValueError("symbolic residual lengths disagree with graph distances")
-    groups=recover(sol,needs)
+    declared=[sol[d] for d in ds]
+    if (any(a<b for a,b in zip(declared,needs)) if certified else declared!=needs):
+        raise ValueError("insufficient certified residual demand")
+    groups=recover(sol,declared)
     for interval,group in zip(intervals,groups):
         pos=0
         for r in group:
@@ -356,17 +418,19 @@ def witness(adj,m,force_recursive=False):
     marks=sorted(marks)
     for q in range(1,min(m,len(marks))+1):
         base=Formula()
-        homes,balls,ds=geometry(base,adj,m,q,marks,paths)
+        homes,balls,ds=geometry_certified(base,adj,m,q,marks,paths)
         used=[r for r,h,x in balls]
-        direct=(not paths or (not force_recursive and m<=cutoff(len(paths),q)))
+        upper=[len(path)-2 for path in paths]
+        wide=bool(paths) and wide_ready(m,len(paths),q,upper)
+        direct=(not paths or (not force_recursive and not wide))
         for t in ([0] if direct else range(len(paths))):
             f=Formula()
             f.lines,f.names=base.lines.copy(),base.names.copy()
-            recover=(explicit_bins(f,m,used,ds) if direct else recursive_bins(f,m,used,ds,t,[len(path)-2 for path in paths]))
+            recover=(explicit_bins(f,m,used,ds) if direct else recursive_bins(f,m,used,ds,t,upper,wide=wide))
             sol=f.solve()
             if sol is None:
                 continue
-            return recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol)
+            return recover_graph_model(adj,m,paths,homes,balls,ds,recover,sol,certified=True)
     return None
 
 

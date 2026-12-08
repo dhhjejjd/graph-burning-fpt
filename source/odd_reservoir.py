@@ -16,33 +16,49 @@ def threshold(p,q):
     return 2*K*((K//2+p-1)//p)
 
 
+def wide_threshold(p,q):
+    return 0 if p==1 else 22*cutoff(p,q)
+
+
 def weight(r):
     return 2*r+1
 
 
-def partition_certificate(m,holes,demands):
+def partition_certificate(m,holes,demands,wide=False):
     holes, demands=list(holes),list(demands)
     p=len(demands)
     H=set(holes)
     if (m<0 or p<1 or len(holes)!=len(H) or any(not 0<=r<m for r in H)
-        or min(demands)<threshold(p,len(H))):
+        or min(demands)<(wide_threshold if wide else threshold)(p,len(H))):
         raise ValueError("outside theorem hypotheses")
     D=demands[:]
     W=m*m-sum(map(weight,H))
     if W<sum(D):
         raise ValueError("insufficient total capacity")
     D[-1]+=W-sum(D)
-    result=dict(m=m,holes=sorted(H),demands=demands)
+    result=dict(m=m,holes=sorted(H),demands=demands,wide=wide)
     if p==1:
         return result | dict(groups=[[r for r in range(m) if r not in H]],
                              cuts=[],errors=[0,0],fillers=[[]])
     K=cutoff(p,len(H))
+    if wide and m<2*K:
+        raise ValueError("wide mode requires m >= 2K")
     B=K+4*(p+len(H)+1)
     reflect=lambda r: K-1-r
     labels={r for r in range(K//2) if r not in H and reflect(r) not in H}
     reserved=labels | {reflect(r) for r in labels}
     quotient,remainder=divmod(len(labels),p)
     count=[quotient+(i<remainder) for i in range(p)]
+    if wide:
+        count=[11]*p
+        pending=len(labels)-11*p
+        for i,d in enumerate(D):
+            add=min(pending,d//(2*K)-11)
+            count[i]+=add
+            pending-=add
+        if pending:
+            raise ArithmeticError("total reserve capacity not exhausted")
+    base_counts=count[:]
     slack=[d-2*K*c for d,c in zip(D,count)]
     groups=[[] for _ in D]
     for r in range(m-1,B-1,-1):
@@ -105,11 +121,11 @@ def partition_certificate(m,holes,demands):
             groups[i].extend((a,reflect(a)))
     if next(rest,None) is not None:
         raise ArithmeticError("unused mirror pair")
-    return result | dict(groups=groups,cuts=cuts,errors=errors,fillers=fillers)
+    return result | dict(groups=groups,cuts=cuts,errors=errors,fillers=fillers,base_counts=base_counts)
 
 
-def partition(m,holes,demands):
-    return partition_certificate(m,holes,demands)["groups"]
+def partition(m,holes,demands,wide=False):
+    return partition_certificate(m,holes,demands,wide=wide)["groups"]
 
 
 if __name__=="__main__":
