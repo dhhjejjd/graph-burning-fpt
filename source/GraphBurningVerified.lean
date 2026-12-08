@@ -22,3 +22,8 @@ import CapacityAudit
 
 import SparseSystems
 import OriginalSparse
+
+import CompactIO
+import CompactSize
+import SizeSeparation
+import PayloadPlan
