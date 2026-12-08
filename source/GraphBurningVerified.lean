@@ -7,6 +7,7 @@ import BatchCount
 import CompactOddSize
 import CompactOddCheck
 import RunEndToEnd
+import CompactOptimalBisect
 import LinearBudget
 import GlobalBudget
 import CompactArithmetic
