@@ -8,3 +8,7 @@ import GlobalBudget
 import CompactArithmetic
 import MirrorArithmetic
 import MixedCapacity
+
+import OriginalGraphBurning
+import CorridorCounts
+import CorridorLengthCount
