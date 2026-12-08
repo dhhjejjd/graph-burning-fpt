@@ -97,3 +97,9 @@ import CompactCapRaw
 import CompactAudit
 import MemoryWide
 import CompactPayload
+
+import BucketRaw
+import BucketTrace
+import BucketWork
+import ThinOriginal
+import ThinAudit

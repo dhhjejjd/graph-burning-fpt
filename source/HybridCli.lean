@@ -1,6 +1,7 @@
 import HybridBisect
 import CappedWide
 import MemoryWide
+import BucketRaw
 import BoundedCosts
 
 open Lean BurningVerified Named HistoryEngine
@@ -100,6 +101,24 @@ def cacheCapSolve (A : RawInput) (k cap : ℕ)
     | none => .ok (Json.mkObj [("feasible",toJson false)])
   else .error "cache-cap-solve supports only budgets zero through four"
 
+def bucketReport (A : RawInput) (k cap : ℕ) (flat : Bool)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    let R := A.bucketStats k cap weights flat
+    .ok (Json.mkObj [("feasible",toJson R.feasible),("nodes",toJson R.nodes),
+      ("cachedFailures",toJson R.cachedFailures),("queries",toJson R.queries),
+      ("setTests",toJson R.setTests),("candidateTests",toJson R.candidateTests),
+      ("capacity",toJson cap)])
+  else .error "bucket diagnostics support only budgets zero through four"
+
+def bucketSolve (A : RawInput) (k cap : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    match A.solveBucket k cap weights with
+    | some xs => .ok (Json.mkObj [("feasible",toJson true),("names",namesJson xs)])
+    | none => .ok (Json.mkObj [("feasible",toJson false)])
+  else .error "bucket-solve supports only budgets zero through four"
+
 def main : List String → IO UInt32
   | ["capped-wide-solve",raw,fuel] => do
     let ar ← parseRawFile raw
@@ -122,6 +141,63 @@ def main : List String → IO UInt32
       let W ← optimizeMemoryWide A c
       pure (Json.mkObj [("certificate",writeAdaptive W.certificate),("capacity",toJson c),
         ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
+  | ["bucket-wide-solve",raw,cap] => do
+    let ar ← parseRawFile raw
+    result (do optimizeBucketWideJson (← ar) (← toNatE cap))
+  | ["bucket-report",raw,b,cap] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      bucketReport A k c false none)
+  | ["bucket-report",raw,b,cap,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        bucketReport A k c false (some w)
+      else throw "bucket diagnostics support only budgets zero through four")
+  | ["bucket-reference",raw,b,cap] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      bucketReport A k c true none)
+  | ["bucket-reference",raw,b,cap,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        bucketReport A k c true (some w)
+      else throw "bucket diagnostics support only budgets zero through four")
+  | ["bucket-solve",raw,b,cap] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      bucketSolve A k c none)
+  | ["bucket-solve",raw,b,cap,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        bucketSolve A k c (some w)
+      else throw "bucket diagnostics support only budgets zero through four")
   | ["wide-solve",raw] => do
     let ar ← parseRawFile raw
     result (do optimizeWideJson (← ar))
@@ -347,5 +423,5 @@ def main : List String → IO UInt32
         checkedWrite A ⟨k,some C,.weighted L⟩
       else throw "use volume or weighted")
   | _ => do
-    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | capped-wide-solve RAW FUEL | capped-wide-stats RAW FUEL | wide-solve RAW | wide-stats RAW | memory-wide-solve RAW CAP | memory-wide-stats RAW CAP | bounded-solve RAW B | bounded-nodes RAW B | bounded-limit RAW B FUEL [WEIGHTS] | prune-report RAW B [WEIGHTS] | compact-report RAW B [WEIGHTS] | cache-cap-report RAW B CAP [WEIGHTS] | cache-cap-solve RAW B CAP [WEIGHTS] | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
+    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | capped-wide-solve RAW FUEL | capped-wide-stats RAW FUEL | wide-solve RAW | wide-stats RAW | memory-wide-solve RAW CAP | memory-wide-stats RAW CAP | bucket-wide-solve RAW CAP | bucket-report RAW B CAP [WEIGHTS] | bucket-reference RAW B CAP [WEIGHTS] | bucket-solve RAW B CAP [WEIGHTS] | bounded-solve RAW B | bounded-nodes RAW B | bounded-limit RAW B FUEL [WEIGHTS] | prune-report RAW B [WEIGHTS] | compact-report RAW B [WEIGHTS] | cache-cap-report RAW B CAP [WEIGHTS] | cache-cap-solve RAW B CAP [WEIGHTS] | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
     pure 2
