@@ -60,3 +60,9 @@ import HybridWire
 import ConnectedVolume
 import FractionalVolume
 import PairVolume
+import HybridBisect
+import CachedPair
+import FastPair
+import PairOptimal
+import PairCosts
+import ThreeDecide

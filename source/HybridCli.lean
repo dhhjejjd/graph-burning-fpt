@@ -1,4 +1,5 @@
-import HybridWire
+import HybridBisect
+import ThreeDecide
 
 open Lean BurningVerified Named HistoryEngine
 
@@ -39,18 +40,78 @@ def checkedWrite (A : RawInput) (D : HybridData) : Except String Json := do
   let _ ← checkHybridOptimal A D
   pure (writeHybrid D)
 
+theorem optimize33Json_certified (A : RawInput) :
+    ∃ J, ∃ (W : Sigma (CompactOptimalChecked A)),
+      optimizeHybridJson A=.ok J ∧ verify33 A J=.ok W ∧ W.1=A.burningNumber := by
+  obtain ⟨D,W,E,V,K,N,_,_⟩ := optimizeHybrid_certified A
+  refine ⟨writeHybrid D.certificate,⟨D.certificate.rounds,W⟩,?_,?_,K⟩
+  · simp [optimizeHybridJson,E,Except.map]
+  · rw [verify33_hybrid]
+    exact verifyHybrid_write A D.certificate W N V
+
 def main : List String → IO UInt32
+  | ["solve",raw] => do
+    let ar ← parseRawFile raw
+    result (do optimizeHybridJson (← ar))
+  | ["solve-stats",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let W ← optimizeHybrid (← ar)
+      pure (Json.mkObj [("certificate",writeHybrid W.certificate),
+        ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
+  | ["solve-three",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      match A.solveThree with
+      | some ns => pure (Json.mkObj [("feasible",toJson true),("names",namesJson ns)])
+      | none => pure (Json.mkObj [("feasible",toJson false)]))
+  | ["solve-exact-three",raw] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      match A.solveExactThree with
+      | some D => pure (Json.mkObj [("optimumThree",toJson true),("certificate",writePairNames D)])
+      | none => pure (Json.mkObj [("optimumThree",toJson false)]))
+  | ["probe-info",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if H : 0<A.names.size then
+        if k≤A.names.size then
+          let P := hybridProbe A H k
+          let typ := match P.1 with
+            | .inl _ => "accepted-model"
+            | .inr (.volume _) => "target-volume"
+            | .inr (.boxed _) => "boxed"
+            | .inr (.weighted _) => "weighted"
+          pure (Json.mkObj [("hardCalls",toJson P.2),("result",toJson typ)])
+        else throw "probe budget exceeds original vertex count"
+      else throw "empty graph already has optimum zero")
+  | ["pair-profile",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      pure (Json.mkObj [("blocked",toJson (A.pairBlocks k Finset.univ))]))
+  | ["pair-verify",raw,cert] => do
+    let ar ← parseRawFile raw
+    let cr ← parseJsonFile cert
+    result (do
+      let W ← verifyPairNames (← ar) (← cr)
+      pure (Json.mkObj [("accepted",toJson true),("rounds",toJson W.1)]))
   | ["verify",raw,cert] => do
     let ar ← parseRawFile raw
     let cr ← parseJsonFile cert
     result (do
-      let W ← verifyHybrid (← ar) (← cr)
+      let W ← verify33 (← ar) (← cr)
       pure (Json.mkObj [("accepted",toJson true),("rounds",toJson W.1)]))
   | ["names",raw,cert] => do
     let ar ← parseRawFile raw
     let cr ← parseJsonFile cert
     result (do
-      let W ← verifyHybrid (← ar) (← cr)
+      let W ← verify33 (← ar) (← cr)
       pure (namesJson (W.2.names ())))
   | ["profile",raw,b] => do
     let ar ← parseRawFile raw
