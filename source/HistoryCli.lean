@@ -1,4 +1,4 @@
-import GrowModel
+import MultiModel
 
 open Lean BurningVerified HistoryIO
 
@@ -20,7 +20,7 @@ def main : List String → IO UInt32
     let g ← IO.FS.readFile graphFile
     let m ← IO.FS.readFile modelFile
     match Symbolic.Compact.IO.parseInputText g,Symbolic.Compact.IO.parseCertText m with
-    | .ok P,.ok M => writeResult (expandModel P M limit)
+    | .ok P,.ok M => writeResult (expandAnyModel P M limit)
     | _,_ => IO.eprintln "invalid graph or model JSON"; pure 1
   | ["check",bound,graphFile,histFile] => do
     let some limit := bound.toNat? | IO.eprintln "expected a nonnegative expansion limit"; pure 2
