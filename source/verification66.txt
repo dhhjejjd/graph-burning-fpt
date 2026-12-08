@@ -1,0 +1,17 @@
+rebuild FullSlack
+'BurningVerified.Symbolic.Refute.Transport.full_strict_point' depends on axioms: [propext, Classical.choice, Quot.sound]
+kernel replay FullSlack
+rebuild RealBridge
+'BurningVerified.Symbolic.Refute.Transport.rational_flatness_of_real' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay RealBridge
+rebuild FlatnessStatement
+'BurningVerified.Symbolic.Refute.Transport.uniformFlatness_of_classical' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'BurningVerified.LeafBounds.graph_burn_certified_bits_of_classical' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay FlatnessStatement
+3 modules replayed

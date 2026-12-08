@@ -1,0 +1,109 @@
+rebuild ReadyBudget
+'BurningVerified.Symbolic.Refute.Transport.boundedTree_signedBinary_from_root' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ReadyBudget
+rebuild ActiveMove
+'BurningVerified.Symbolic.Refute.Transport.bounded_active_step' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ActiveMove
+rebuild ActiveExists
+'BurningVerified.Symbolic.Refute.Transport.bounded_has_activePoint' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ActiveExists
+rebuild ActiveHull
+'BurningVerified.Symbolic.Refute.Transport.bounded_active_induction' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ActiveHull
+rebuild ChartMax
+'BurningVerified.Symbolic.Refute.Transport.exists_anchored_max' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'BurningVerified.Symbolic.Refute.Transport.max_anchored_replacement' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ChartMax
+rebuild AffineFull
+'BurningVerified.Symbolic.Refute.Transport.full_active_simplex' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay AffineFull
+rebuild WeakFarkas
+'BurningVerified.Symbolic.Refute.Transport.dualTest_infeasible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay WeakFarkas
+rebuild WeakEncode
+'BurningVerified.Symbolic.Refute.Transport.integerBoundUse_exists' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay WeakEncode
+rebuild RatBound
+'BurningVerified.Symbolic.Refute.Transport.rationalBoundUse_exists' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay RatBound
+rebuild ChartExists
+'BurningVerified.Symbolic.Refute.Transport.full_checked_chart' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay ChartExists
+rebuild TightExists
+'BurningVerified.Symbolic.Refute.Transport.nonfull_checked_tight' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay TightExists
+rebuild TightOriginal
+'BurningVerified.Symbolic.Refute.Transport.nofull_has_original_tight' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay TightOriginal
+rebuild TightHeight
+'BurningVerified.Symbolic.Refute.Transport.tight_original_exists' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'BurningVerified.Symbolic.Refute.Transport.original_tight_height' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay TightHeight
+rebuild PlannerExist
+'BurningVerified.Symbolic.Refute.Transport.exists_checked_cubic_refutation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay PlannerExist
+rebuild FullTail
+'BurningVerified.Symbolic.Refute.Transport.fullPlan_height_with_guard' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay FullTail
+rebuild SelectedHeight
+'BurningVerified.Symbolic.Refute.Transport.selected_trace_matrix_and_payload' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay SelectedHeight
+rebuild SmallLeafTotal
+'BurningVerified.Symbolic.Refute.Transport.selectedSmallLeaf_ready' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'BurningVerified.Symbolic.Refute.Transport.windowEnd_plus_height' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay SmallLeafTotal
+rebuild TotalBits
+'BurningVerified.Symbolic.Refute.Transport.exists_checked_signedBinary_refutation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+kernel replay TotalBits
+rebuild GraphBits
+'BurningVerified.Symbolic.FastMatrix.fastMatrices_certificate_bits' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'BurningVerified.LeafBounds.graph_burn_refutation_bits' depends on axioms: [propext, Classical.choice, Quot.sound]
+kernel replay GraphBits
+rebuild GraphBound
+'BurningVerified.LeafBounds.graph_burn_certified_bit_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+kernel replay GraphBound
+20 modules replayed
