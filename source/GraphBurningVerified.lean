@@ -7,3 +7,4 @@ import LinearBudget
 import GlobalBudget
 import CompactArithmetic
 import MirrorArithmetic
+import MixedCapacity
