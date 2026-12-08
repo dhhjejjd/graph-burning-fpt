@@ -1,0 +1,1 @@
+{"depth":0,"positive":{"compression":{"graph":{"edges":[],"h":3,"m":3},"positions":[[0,0],[0,1],[0,2]]},"plan":{"m":3,"rows":[],"specials":[{"center":[0,0],"radius":0},{"center":[0,1],"radius":1},{"center":[0,2],"radius":2}],"vertices":3}},"proofs":[],"rounds":3}
