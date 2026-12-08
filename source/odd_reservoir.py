@@ -1,6 +1,7 @@
 """Exact odd-item partition via adaptively chosen constant-weight mirror pairs."""
 from bisect import bisect_right
 from itertools import accumulate
+from batches import first_fit_runs,available_runs,expand
 
 
 def cutoff(p,q):
@@ -24,7 +25,7 @@ def weight(r):
     return 2*r+1
 
 
-def partition_certificate(m,holes,demands,wide=False):
+def partition_certificate(m,holes,demands,wide=False,compressed=False):
     holes, demands=list(holes),list(demands)
     p=len(demands)
     H=set(holes)
@@ -38,6 +39,9 @@ def partition_certificate(m,holes,demands,wide=False):
     D[-1]+=W-sum(D)
     result=dict(m=m,holes=sorted(H),demands=demands,wide=wide)
     if p==1:
+        if compressed:
+            return result | dict(runs=[[a,b,0] for a,b in available_runs(m,0,H)],
+                                 atoms=[[]],cuts=[],errors=[0,0],fillers=[[]])
         return result | dict(groups=[[r for r in range(m) if r not in H]],
                              cuts=[],errors=[0,0],fillers=[[]])
     K=cutoff(p,len(H))
@@ -61,12 +65,10 @@ def partition_certificate(m,holes,demands,wide=False):
     base_counts=count[:]
     slack=[d-2*K*c for d,c in zip(D,count)]
     groups=[[] for _ in D]
-    for r in range(m-1,B-1,-1):
-        if r in H:
-            continue
-        i=next(i for i,s in enumerate(slack) if s>=weight(r))
-        groups[i].append(r)
-        slack[i]-=weight(r)
+    runs=list(first_fit_runs(m,B,H,slack))
+    if not compressed:
+        for lo,hi,i in runs:
+            groups[i].extend(range(hi,lo-1,-1))
     small=[r for r in range(min(B,m)) if r not in H and r not in reserved]
     prefix=[0,*accumulate(map(weight,small))]
     errors=[0]
@@ -121,7 +123,10 @@ def partition_certificate(m,holes,demands,wide=False):
             groups[i].extend((a,reflect(a)))
     if next(rest,None) is not None:
         raise ArithmeticError("unused mirror pair")
-    return result | dict(groups=groups,cuts=cuts,errors=errors,fillers=fillers,base_counts=base_counts)
+    result |= dict(cuts=cuts,errors=errors,fillers=fillers,base_counts=base_counts)
+    if compressed:
+        return result | dict(runs=runs,atoms=groups)
+    return result | dict(groups=groups)
 
 
 def partition(m,holes,demands,wide=False):
