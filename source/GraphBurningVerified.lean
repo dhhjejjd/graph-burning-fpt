@@ -34,3 +34,10 @@ import MultiModel
 import OddChecked
 import OwnerView
 import TailLedger
+
+import NamedAuto
+import NamedCliIO
+
+import NamedBudget
+
+import StandardBurning
