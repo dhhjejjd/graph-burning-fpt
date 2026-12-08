@@ -175,7 +175,7 @@ def geometry(h, m, E, long, D, hosts):
     return names, common, menus
 
 
-def instances(data, flat=True):
+def instances(data, flat=True, packing=packing_cases):
     h, m, E = validate(data)
     if h == 0:
         yield (), ()
@@ -191,7 +191,7 @@ def instances(data, flat=True):
             names, common, menus = geometry(h,m,E,long,D,hosts)
             if any(not menu for menu in menus):
                 continue
-            for pack in packing_cases(m,upper,q):
+            for pack in packing(m,upper,q):
                 if flat:
                     for rs in itertools.permutations(range(q)):
                         distinct = [le(plus(f"r{a}",1),f"r{b}") for a,b in zip(rs,rs[1:])]
