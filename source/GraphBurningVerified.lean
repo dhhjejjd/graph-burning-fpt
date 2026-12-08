@@ -84,3 +84,16 @@ import LimitedRaw
 import FuelThreshold
 import CappedWide
 import FuelExhaustion
+import CompactMemo
+import CompactMemoSpace
+import CompactWork
+import CompactBounds
+import CompactRaw
+import CompactCap
+import CompactCapExact
+import CompactCapMonotone
+import CompactCapRange
+import CompactCapRaw
+import CompactAudit
+import MemoryWide
+import CompactPayload

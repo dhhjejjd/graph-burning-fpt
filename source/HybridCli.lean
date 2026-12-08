@@ -1,5 +1,6 @@
 import HybridBisect
 import CappedWide
+import MemoryWide
 import BoundedCosts
 
 open Lean BurningVerified Named HistoryEngine
@@ -73,6 +74,32 @@ def limitedReport (A : RawInput) (k fuel : ℕ)
     | some (some xs) => .ok (Json.mkObj (("status",toJson "feasible")::("names",namesJson xs)::fields))
   else .error "bounded-limit supports only budgets zero through four"
 
+def compactReport (A : RawInput) (k : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    let R := A.compactStats k weights
+    .ok (Json.mkObj [("feasible",toJson R.feasible),("nodes",toJson R.nodes),
+      ("cachedFailures",toJson R.cachedFailures),("queries",toJson R.queries),
+      ("depthTests",toJson R.depthTests),("setTests",toJson R.setTests),
+      ("oldTailBallPositions",toJson R.oldTailBallPositions)])
+  else .error "compact-report supports only budgets zero through four"
+
+def cacheCapReport (A : RawInput) (k cap : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    let R := A.cappedMemoMeter k cap weights
+    .ok (Json.mkObj [("feasible",toJson R.1),("nodes",toJson R.2.1),
+      ("cachedFailures",toJson R.2.2),("capacity",toJson cap)])
+  else .error "cache-cap-report supports only budgets zero through four"
+
+def cacheCapSolve (A : RawInput) (k cap : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    match A.solveCompactCapped k cap weights with
+    | some xs => .ok (Json.mkObj [("feasible",toJson true),("names",namesJson xs)])
+    | none => .ok (Json.mkObj [("feasible",toJson false)])
+  else .error "cache-cap-solve supports only budgets zero through four"
+
 def main : List String → IO UInt32
   | ["capped-wide-solve",raw,fuel] => do
     let ar ← parseRawFile raw
@@ -84,6 +111,17 @@ def main : List String → IO UInt32
       pure (Json.mkObj [("certificate",writeAdaptive C.result.certificate),
         ("route",toJson C.route.label),("cappedSeedNodes",toJson C.seedNodes),
         ("coreProbes",toJson C.result.probes),("hardCalls",toJson C.result.hardCalls)]))
+  | ["memory-wide-solve",raw,cap] => do
+    let ar ← parseRawFile raw
+    result (do optimizeMemoryWideJson (← ar) (← toNatE cap))
+  | ["memory-wide-stats",raw,cap] => do
+    let ar ← parseRawFile raw
+    result (do
+      let A ← ar
+      let c ← toNatE cap
+      let W ← optimizeMemoryWide A c
+      pure (Json.mkObj [("certificate",writeAdaptive W.certificate),("capacity",toJson c),
+        ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
   | ["wide-solve",raw] => do
     let ar ← parseRawFile raw
     result (do optimizeWideJson (← ar))
@@ -106,6 +144,47 @@ def main : List String → IO UInt32
         let w ← A.weightVector (← readWeights (← wr))
         limitedReport A k (← toNatE fuel) (some w)
       else throw "bounded-limit supports only budgets zero through four")
+  | ["compact-report",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do compactReport (← ar) (← toNatE b) none)
+  | ["compact-report",raw,b,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        compactReport A k (some w)
+      else throw "compact-report supports only budgets zero through four")
+  | ["cache-cap-report",raw,b,cap] => do
+    let ar ← parseRawFile raw
+    result (do cacheCapReport (← ar) (← toNatE b) (← toNatE cap) none)
+  | ["cache-cap-solve",raw,b,cap] => do
+    let ar ← parseRawFile raw
+    result (do cacheCapSolve (← ar) (← toNatE b) (← toNatE cap) none)
+  | ["cache-cap-report",raw,b,cap,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        cacheCapReport A k c (some w)
+      else throw "cache-cap-report supports only budgets zero through four")
+  | ["cache-cap-solve",raw,b,cap,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      let c ← toNatE cap
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        cacheCapSolve A k c (some w)
+      else throw "cache-cap-solve supports only budgets zero through four")
   | ["prune-report",raw,b] => do
     let ar ← parseRawFile raw
     result (do pruningReport (← ar) (← toNatE b) none)
@@ -268,5 +347,5 @@ def main : List String → IO UInt32
         checkedWrite A ⟨k,some C,.weighted L⟩
       else throw "use volume or weighted")
   | _ => do
-    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | capped-wide-solve RAW FUEL | capped-wide-stats RAW FUEL | wide-solve RAW | wide-stats RAW | bounded-solve RAW B | bounded-nodes RAW B | bounded-limit RAW B FUEL [WEIGHTS] | prune-report RAW B [WEIGHTS] | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
+    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | capped-wide-solve RAW FUEL | capped-wide-stats RAW FUEL | wide-solve RAW | wide-stats RAW | memory-wide-solve RAW CAP | memory-wide-stats RAW CAP | bounded-solve RAW B | bounded-nodes RAW B | bounded-limit RAW B FUEL [WEIGHTS] | prune-report RAW B [WEIGHTS] | compact-report RAW B [WEIGHTS] | cache-cap-report RAW B CAP [WEIGHTS] | cache-cap-solve RAW B CAP [WEIGHTS] | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
     pure 2
