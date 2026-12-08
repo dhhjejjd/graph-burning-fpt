@@ -80,6 +80,6 @@ if [ -f "$here/raw_refute_box_bundle.json" ]; then
   reject box-no 32 "$here/raw_optimal_example_graph.json" "$here/raw_refute_box_bundle.json"
 fi
 if [ -f "$here/path_five_optimal_box_bundle.json" ]; then
-  accept box-optimal 32 "$here/raw_named_example_graph.json" "$here/raw_named_example_firing.json" "$here/path_five_optimal_box_bundle.json"
+  accept box-optimal 512 "$here/raw_named_example_graph.json" "$here/raw_named_example_firing.json" "$here/path_five_optimal_box_bundle.json"
 fi
 echo "Refutation rules and named-graph optimality: replayed exact positives and rejected adversarial mutations."

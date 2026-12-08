@@ -1,4 +1,4 @@
-import RefuteSearch
+import RefuteBranchComplete
 import RefuteBoxIO
 
 namespace BurningVerified.Symbolic.Refute
@@ -6,11 +6,11 @@ open Compact HistoryIO Corridors
 
 def solveCase (P : GraphInput) (C : Choice P.h P.c) : Answer :=
   let names := labels (caseRows P.net P.m C)
-  solveBox (caseNumbered P.net P.m C) (fun j => ((names[j]?).map (varBound P.net P.m)).getD 0)
+  solveBoxBranch (caseNumbered P.net P.m C) (fun j => ((names[j]?).map (varBound P.net P.m)).getD 0)
 
 theorem solveCase_valid (P : GraphInput) (C : Choice P.h P.c) :
     (solveCase P C).valid (boxCase P.net P.m C).width (boxCase P.net P.m C).rows :=
-  solveBox_valid _ _ (fun r R t T => column_valid (caseRows P.net P.m C) R T)
+  solveBoxBranch_valid _ _ (fun r R t T => column_valid (caseRows P.net P.m C) R T)
 
 def solveCases (P : GraphInput) : List (Choice P.h P.c) → ModelCert ⊕ List Proof
   | [] => .inr []
