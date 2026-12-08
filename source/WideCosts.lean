@@ -52,8 +52,8 @@ theorem wideStart_small_raw (A : RawInput) (B : burns A 4) :
   unfold wideStart
   by_cases H : 4<A.names.size
   · simp only [if_pos H]
-    cases E : A.solveBounded 4 with
-    | none => exact ((A.solveBounded_empty_iff 4).mp E B).elim
+    cases E : A.solvePruned 4 with
+    | none => exact ((A.solvePruned_empty_iff 4).mp E B).elim
     | some xs => exact ⟨⟨xs,rfl⟩,Or.inl rfl⟩
   · simp only [if_neg H]
     exact ⟨⟨_,rfl⟩,Or.inl rfl⟩
@@ -86,7 +86,7 @@ theorem optimizeWide_small_probes (A : RawInput) (D : AdaptiveResult)
   have N : (wideStart A).probes≤1 := by
     by_cases Z : 4<A.names.size
     · simp only [wideStart,if_pos Z]
-      cases A.solveBounded 4 <;> exact le_rfl
+      cases A.solvePruned 4 <;> exact le_rfl
     · simp [wideStart,Z]
   have C : Nat.clog 2 ((wideStart A).hi-(wideStart A).lo+1)≤3 :=
     Nat.clog_le_of_le_pow (by omega)

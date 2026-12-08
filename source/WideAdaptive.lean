@@ -9,7 +9,7 @@ open Lean
 def wideStart (A : RawInput) : AdaptiveStart :=
   let init := AdaptiveUpper.names ((directIndices A).map (fun i => A.names[i]))
   if 4<A.names.size then
-    match A.solveBounded 4 with
+    match A.solvePruned 4 with
     | some xs => ⟨0,4,.names xs,.tiny,1⟩
     | none => ⟨5,A.names.size,init,.four,1⟩
   else ⟨0,A.names.size,init,.tiny,0⟩
@@ -21,10 +21,10 @@ theorem wideStart_valid (A : RawInput) (H : 0<A.names.size) :
   unfold wideStart
   by_cases Z : 4<A.names.size
   · simp only [if_pos Z]
-    cases E : A.solveBounded 4 with
+    cases E : A.solvePruned 4 with
     | none => exact ⟨Nat.succ_le_of_lt Z,le_rfl,direct_names_checked A,
         Or.inr (by simp [AdaptiveLower.check,E]),le_rfl⟩
-    | some xs => exact ⟨Nat.zero_le _,Z.le,A.solveBounded_checked 4 xs E,Or.inl rfl,le_rfl⟩
+    | some xs => exact ⟨Nat.zero_le _,Z.le,A.solvePruned_checked 4 xs E,Or.inl rfl,le_rfl⟩
   · simp only [if_neg Z]
     exact ⟨Nat.zero_le _,le_rfl,direct_names_checked A,Or.inl rfl,by decide⟩
 
@@ -32,8 +32,8 @@ theorem wideStart_small (A : RawInput) (B : burns A 4) : (wideStart A).hi≤4 :=
   unfold wideStart
   by_cases Z : 4<A.names.size
   · simp only [if_pos Z]
-    cases E : A.solveBounded 4 with
-    | none => exact ((A.solveBounded_empty_iff 4).mp E B).elim
+    cases E : A.solvePruned 4 with
+    | none => exact ((A.solvePruned_empty_iff 4).mp E B).elim
     | some xs => exact le_rfl
   · simpa [Z] using Nat.le_of_not_gt Z
 
@@ -101,7 +101,7 @@ theorem optimizeWide_high_bound (A : RawInput) (R : AdaptiveResult)
   have H : 4<A.names.size := B.trans_le N
   have Z : ¬burns A 4 := fun F => (not_le_of_gt B) (Nat.sInf_le F)
   have T : (wideStart A).hi-(wideStart A).lo+1=A.names.size-4 := by
-    simp [wideStart,H,(A.solveBounded_empty_iff 4).mpr Z]
+    simp [wideStart,H,(A.solvePruned_empty_iff 4).mpr Z]
     omega
   rwa [T] at K
 

@@ -75,3 +75,12 @@ import BoundedCover
 import WideAdaptive
 import WideCosts
 import BoundedCosts
+import ResidualPrune
+import ResidualMemo
+import ResidualAudit
+import PrunedRaw
+import ResidualFuel
+import LimitedRaw
+import FuelThreshold
+import CappedWide
+import FuelExhaustion

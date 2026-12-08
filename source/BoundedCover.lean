@@ -4,7 +4,7 @@ namespace BurningVerified.Named
 open Lean HistoryEngine Volume
 
 def RawInput.solveExactFour (A : RawInput) : Option PairNamesData :=
-  if A.pairBlocks 3 Finset.univ then (A.solveBounded 4).map (fun ns => ⟨4,ns,.all⟩) else none
+  if A.pairBlocks 3 Finset.univ then (A.solvePruned 4).map (fun ns => ⟨4,ns,.all⟩) else none
 
 theorem RawInput.solveExactFour_checked (A : RawInput) (D : PairNamesData)
     (H : A.solveExactFour=some D) :
@@ -12,12 +12,12 @@ theorem RawInput.solveExactFour_checked (A : RawInput) (D : PairNamesData)
   unfold RawInput.solveExactFour at H
   split at H
   · rename_i P
-    cases S : A.solveBounded 4 with
+    cases S : A.solvePruned 4 with
     | none => simp [S] at H
     | some ns =>
       rw [S] at H
       obtain rfl := Option.some.inj H
-      have U := A.solveBounded_checked 4 ns S
+      have U := A.solvePruned_checked 4 ns S
       refine ⟨rfl,?_⟩
       simp only [checkPairNames,RawInput.volumeTarget,Bind.bind,Except.bind]
       rw [dif_pos (show A.pairBlocks (4-1) Finset.univ=true from P),dif_pos U]
@@ -38,8 +38,8 @@ theorem RawInput.solveExactFour_spec (A : RawInput) :
     have L := A.pairBlocks_three.mpr (W.lower 3 (by decide))
     obtain ⟨ss,_,_,P,Q⟩ := W.history
     have B : burns A 4 := ⟨4,by decide,_,P,Q⟩
-    cases S : A.solveBounded 4 with
-    | none => exact ((A.solveBounded_empty_iff 4).mp S B).elim
+    cases S : A.solvePruned 4 with
+    | none => exact ((A.solvePruned_empty_iff 4).mp S B).elim
     | some ns =>
       exact ⟨⟨4,ns,.all⟩,by simp [RawInput.solveExactFour,L,S]⟩
 

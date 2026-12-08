@@ -1,5 +1,5 @@
 import HybridBisect
-import WideAdaptive
+import CappedWide
 import BoundedCosts
 
 open Lean BurningVerified Named HistoryEngine
@@ -50,7 +50,40 @@ theorem optimize33Json_certified (A : RawInput) :
   · rw [verify33_hybrid]
     exact verifyHybrid_write A D.certificate W N V
 
+def pruningReport (A : RawInput) (k : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    let u := A.boundedMeasured k
+    let p := A.prunedMeter k none
+    let q := A.prunedMeter k weights
+    let m := A.memoMeter k weights
+    .ok (Json.mkObj [("feasible",toJson u.1),("plain",toJson u.2),
+      ("cardinality",toJson p.2),("withWeights",toJson q.2),
+      ("memoized",toJson m.2.1),("cachedFailures",toJson m.2.2)])
+  else .error "prune-report supports only budgets zero through four"
+
+def limitedReport (A : RawInput) (k fuel : ℕ)
+    (weights : Option (Fin A.names.size → ℕ)) : Except String Json :=
+  if k≤4 then
+    let R := A.limitedNames k fuel weights
+    let fields := [("nodes",toJson (fuel-R.remaining)),("remaining",toJson R.remaining)]
+    match R.answer with
+    | none => .ok (Json.mkObj (("status",toJson "unknown")::fields))
+    | some none => .ok (Json.mkObj (("status",toJson "infeasible")::fields))
+    | some (some xs) => .ok (Json.mkObj (("status",toJson "feasible")::("names",namesJson xs)::fields))
+  else .error "bounded-limit supports only budgets zero through four"
+
 def main : List String → IO UInt32
+  | ["capped-wide-solve",raw,fuel] => do
+    let ar ← parseRawFile raw
+    result (do optimizeCappedJson (← ar) (← toNatE fuel))
+  | ["capped-wide-stats",raw,fuel] => do
+    let ar ← parseRawFile raw
+    result (do
+      let C ← optimizeCapped (← ar) (← toNatE fuel)
+      pure (Json.mkObj [("certificate",writeAdaptive C.result.certificate),
+        ("route",toJson C.route.label),("cappedSeedNodes",toJson C.seedNodes),
+        ("coreProbes",toJson C.result.probes),("hardCalls",toJson C.result.hardCalls)]))
   | ["wide-solve",raw] => do
     let ar ← parseRawFile raw
     result (do optimizeWideJson (← ar))
@@ -60,6 +93,32 @@ def main : List String → IO UInt32
       let W ← optimizeWide (← ar)
       pure (Json.mkObj [("certificate",writeAdaptive W.certificate),
         ("probes",toJson W.probes),("hardCalls",toJson W.hardCalls)]))
+  | ["bounded-limit",raw,b,fuel] => do
+    let ar ← parseRawFile raw
+    result (do limitedReport (← ar) (← toNatE b) (← toNatE fuel) none)
+  | ["bounded-limit",raw,b,fuel,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        limitedReport A k (← toNatE fuel) (some w)
+      else throw "bounded-limit supports only budgets zero through four")
+  | ["prune-report",raw,b] => do
+    let ar ← parseRawFile raw
+    result (do pruningReport (← ar) (← toNatE b) none)
+  | ["prune-report",raw,b,weightFile] => do
+    let ar ← parseRawFile raw
+    let wr ← parseJsonFile weightFile
+    result (do
+      let A ← ar
+      let k ← toNatE b
+      if k≤4 then
+        let w ← A.weightVector (← readWeights (← wr))
+        pruningReport A k (some w)
+      else throw "prune-report supports only budgets zero through four")
   | ["bounded-nodes",raw,b] => do
     let ar ← parseRawFile raw
     result (do
@@ -75,7 +134,7 @@ def main : List String → IO UInt32
       let A ← ar
       let k ← toNatE b
       if k≤4 then
-        match A.solveBounded k with
+        match A.solvePruned k with
         | some ns => pure (Json.mkObj [("feasible",toJson true),("names",namesJson ns)])
         | none => pure (Json.mkObj [("feasible",toJson false)])
       else throw "bounded-solve supports only budgets zero through four")
@@ -209,5 +268,5 @@ def main : List String → IO UInt32
         checkedWrite A ⟨k,some C,.weighted L⟩
       else throw "use volume or weighted")
   | _ => do
-    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | wide-solve RAW | wide-stats RAW | bounded-solve RAW B | bounded-nodes RAW B | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
+    IO.eprintln "usage: adaptive-solve RAW | adaptive-stats RAW | capped-wide-solve RAW FUEL | capped-wide-stats RAW FUEL | wide-solve RAW | wide-stats RAW | bounded-solve RAW B | bounded-nodes RAW B | bounded-limit RAW B FUEL [WEIGHTS] | prune-report RAW B [WEIGHTS] | solve-exact-four RAW | verify RAW CERT | names RAW CERT | legacy: solve, solve-stats, solve-three, solve-exact-three, pair-profile, pair-verify, profile, weights, auto, from-model, volume, weighted"
     pure 2

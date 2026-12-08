@@ -1,4 +1,4 @@
-import BoundedSearch
+import PrunedRaw
 import HybridBisect
 
 namespace BurningVerified.Named
@@ -38,7 +38,7 @@ def AdaptiveLower.check (L : AdaptiveLower) (A : RawInput) (k : ℕ) : Bool :=
   match L with
   | .tiny => if k≤2 then (A.solveTiny k).isNone else false
   | .pair => A.pairBlocks k Finset.univ
-  | .four => if k=4 then (A.solveBounded 4).isNone else false
+  | .four => if k=4 then (A.solvePruned 4).isNone else false
   | .hybrid W => W.check A k
 
 theorem AdaptiveLower.sound (L : AdaptiveLower) (A : RawInput) (k : ℕ)
@@ -53,7 +53,7 @@ theorem AdaptiveLower.sound (L : AdaptiveLower) (A : RawInput) (k : ℕ)
   | four =>
     by_cases C : k=4
     · subst k
-      exact (A.solveBounded_empty_iff 4).mp (by simpa [AdaptiveLower.check] using E)
+      exact (A.solvePruned_empty_iff 4).mp (by simpa [AdaptiveLower.check] using E)
     · simp [AdaptiveLower.check,C] at E
   | hybrid W => exact W.sound A k E
 
